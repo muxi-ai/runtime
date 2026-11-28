@@ -110,6 +110,29 @@ class TestParseTriggerFrontmatter:
         assert meta["transformer"] == "slack"
         assert "webhook" not in meta
 
+    def test_icon_frontmatter_accepted_and_stripped(self):
+        # Display metadata for formation editors: accepted, kept out of the
+        # template body (so it never reaches the model), otherwise ignored.
+        content = "---\nicon: flash-amber\n---\nPing: ${{ data.message }}\n"
+        meta, body = parse_trigger_frontmatter(content)
+        assert meta == {"icon": "flash-amber"}
+        assert body == "Ping: ${{ data.message }}\n"
+
+    def test_icon_does_not_change_routing_fields(self):
+        content = (
+            "---\n"
+            "icon: magic-wand-01-teal\n"
+            "webhook: https://x.test/h\n"
+            "transformer: slack\n"
+            "---\n"
+            "body"
+        )
+        meta, body = parse_trigger_frontmatter(content)
+        assert meta["webhook"] == "https://x.test/h"
+        assert meta["transformer"] == "slack"
+        assert meta["icon"] == "magic-wand-01-teal"
+        assert body == "body"
+
     def test_malformed_yaml_fails_fast(self):
         content = "---\ntransformer: [unclosed\n---\nbody"
         with pytest.raises(ValueError, match="invalid YAML"):

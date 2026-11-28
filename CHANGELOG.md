@@ -2,6 +2,12 @@
 
 ## [unreleased]
 
+### Trigger frontmatter accepts an `icon` key
+
+**New trigger frontmatter key: `icon`**, display metadata for formation editors such as `icon: flash-amber` (an icon code and a colour name). The runtime accepts it and ignores it: it does not change routing, is not validated, and stays out of the template body, so it never reaches the model. Before this, a trigger file with an `icon` line was rejected with a 400 as an unknown frontmatter key.
+
+Agent files, SOP frontmatter and `SKILL.md` frontmatter already load with a top-level `icon` key and are unchanged. Formations without an `icon` line behave exactly as before.
+
 ## v1.20261115.0
 
 ### Python 3.11 is no longer supported; soupsieve 4 is required
