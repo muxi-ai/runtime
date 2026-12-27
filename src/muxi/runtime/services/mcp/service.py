@@ -2123,15 +2123,15 @@ class MCPService:
                     # Replace with actual credential
                     if isinstance(cred_val, dict):
                         # If credential is a dict, try to extract the token
-                        for field in [
+                        for token_field in [
                             "token",
                             "api_key",
                             "access_token",
                             "key",
                             "password",
                         ]:
-                            if field in cred_val:
-                                token_value = cred_val[field]
+                            if token_field in cred_val:
+                                token_value = cred_val[token_field]
                                 # Strip quotes if present
                                 if isinstance(token_value, str):
                                     token_value = token_value.strip().strip('"').strip("'")
