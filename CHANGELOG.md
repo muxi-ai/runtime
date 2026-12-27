@@ -1,6 +1,6 @@
 # Changelog
 
-## [unreleased]
+## v1.20261227.0
 
 ### Security: orjson removed, vulnerable dependencies updated
 
