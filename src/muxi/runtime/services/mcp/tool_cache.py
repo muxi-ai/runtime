@@ -14,7 +14,7 @@
 # effects.
 #
 # Design intent:
-#   * Match the LLM response cache pattern (module-level dict, MD5 key, TTL).
+#   * Match the LLM response cache pattern (module-level dict, hashed key, TTL).
 #   * Default-deny: an unknown tool name is treated as non-cacheable so we
 #     can never silently serve stale data for a write/mutator we forgot to
 #     classify.
