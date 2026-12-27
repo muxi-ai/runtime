@@ -10,6 +10,12 @@ Output is the same except for two cases. Floats below 0.0001 use Python's expone
 
 New floors: `filelock>=4.3.0`, `pypdf>=7.2.0`, `aiohttp>=3.14.4`. `requirements.txt` now carries the same floors as `pyproject.toml` for mcp, starlette, aiohttp and bokeh. The lockfile also moves transformers to 5.27.1 and huggingface-hub to 2.8.0.
 
+### Security: tool cache keys and the OAuth helper
+
+MCP tool cache keys now use SHA-256 instead of MD5. The key includes the user ID, and crafted tool arguments should not be able to produce the same key as another user's call. Cached results from before the update are not reused.
+
+The `oauth_mcp` helper looks for a free port on localhost only, not on all network interfaces.
+
 ### Trigger frontmatter accepts an `icon` key
 
 **New trigger frontmatter key: `icon`**, display metadata for formation editors such as `icon: flash-amber` (an icon code and a colour name). The runtime accepts it and ignores it: it does not change routing, is not validated, and stays out of the template body, so it never reaches the model. Before this, a trigger file with an `icon` line was rejected with a 400 as an unknown frontmatter key.
