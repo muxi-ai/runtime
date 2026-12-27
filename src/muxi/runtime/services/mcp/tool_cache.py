@@ -229,7 +229,7 @@ def make_key(
             canonical_params,
         ]
     )
-    return hashlib.md5(raw.encode("utf-8")).hexdigest()
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def get(key: str) -> Optional[Any]:
