@@ -2,6 +2,7 @@
 """Test 4D2 Variant: User asks for help getting a token"""
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 import json
@@ -176,8 +177,8 @@ async def run_async_test():
         if is_helpful:
             print("\n" + "="*80)
             print("STEP 3: User provides token after getting help")
-            token_response = "Thanks for the help! Here's my token: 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"
-            print("User response:", token_response)
+            token_response = f"Thanks for the help! Here's my token: {os.environ['MUXI_E2E_GITHUB_TOKEN']}"
+            print("User response: (GitHub token sent)")
             print("="*80 + "\n")
 
             response3 = await overlord.chat(
