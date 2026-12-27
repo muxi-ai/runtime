@@ -2,6 +2,7 @@
 """Test 4D2 Full: User Credential Missing - Complete Clarification Flow"""
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 import json
@@ -20,7 +21,7 @@ async def run_async_test():
     print("This test verifies the full credential clarification flow:")
     print("1. User2 (no GitHub credentials) requests to list GitHub repositories")
     print("2. System detects missing credentials and asks for GitHub token")
-    print("3. User provides token: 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")
+    print("3. User provides a GitHub token")
     print("4. System uses the token to complete the request")
     print("5. If successful: token is saved in DB for user2")
     print("6. If failed: clarification is re-triggered")
@@ -150,8 +151,8 @@ async def run_async_test():
         # STEP 2: Provide the GitHub token
         print("\n" + "="*80)
         print("STEP 2: User provides GitHub token")
-        token_response = "Here is my GitHub token: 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 - please use it carefully!"
-        print("User response:", token_response)
+        token_response = f"Here is my GitHub token: {os.environ['MUXI_E2E_GITHUB_TOKEN']} - please use it carefully!"
+        print("User response: (GitHub token sent)")
         print("="*80 + "\n")
 
         # Send the token as a response

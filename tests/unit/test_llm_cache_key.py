@@ -64,7 +64,7 @@ class TestGetCacheKeyIsolation:
     def test_non_json_values_are_stringified_not_dropped(self):
         from pathlib import Path
 
-        # default=str handles values orjson cannot serialize natively
+        # default=str handles values fastjson cannot serialize natively
         key_file_a = _get_cache_key("chat", model="m", file=Path("/tmp/a.wav"))
         key_file_b = _get_cache_key("chat", model="m", file=Path("/tmp/b.wav"))
         assert key_file_a != key_file_b

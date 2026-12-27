@@ -113,6 +113,8 @@ _ALLOWED_FORMATS = {"text", "markdown", "html"}
 
 # 'auth' (per-trigger auth) is validated once at formation load and enforced
 # by the server's TriggerAuthMiddleware; the trigger route only allows it.
+# 'icon' is display metadata for formation editors (e.g. ``flash-amber``); the
+# runtime accepts it and ignores it.
 _ALLOWED_FRONTMATTER_KEYS = {
     "name",
     "type",
@@ -122,6 +124,7 @@ _ALLOWED_FRONTMATTER_KEYS = {
     "model",
     "channel",
     "auth",
+    "icon",
 }
 
 # Bundled dormant channel templates shipped with the runtime (payload formats

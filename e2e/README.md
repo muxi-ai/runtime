@@ -222,6 +222,7 @@ docker-compose -f docker-compose.e2e.yml down -v
 
 ### Optional
 - `ANTHROPIC_API_KEY`: For Anthropic models
+- `MUXI_E2E_GITHUB_TOKEN`: GitHub token for the user-credential tests in `e2e/tests/4_mcp`
 - `GEMINI_API_KEY`: For Google models
 - `A2A_REGISTRY_URL`: A2A Registry URL
 - `WEBHOOK_URL`: Webhook server URL

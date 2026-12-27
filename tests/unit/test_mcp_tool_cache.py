@@ -75,7 +75,7 @@ def test_make_key_handles_missing_optionals():
     """A call with no parameters / no server / no user must still produce
     a stable key rather than crashing."""
     k = tool_cache.make_key("f1", "search", None, None, None)
-    assert isinstance(k, str) and len(k) == 32
+    assert isinstance(k, str) and len(k) == 64
 
 
 def test_make_key_uncacheable_for_non_serializable_params():
