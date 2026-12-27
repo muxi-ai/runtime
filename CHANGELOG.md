@@ -2,6 +2,8 @@
 
 ## [unreleased]
 
+## v1.20261227.0
+
 ### Security: orjson removed, vulnerable dependencies updated
 
 **orjson is no longer a dependency.** Every orjson release up to 3.13.0 has unpatched vulnerabilities: heap overflows in `dumps` that can lead to code execution, and a key-cache collision in `loads` that lets crafted JSON change field names (CVE-2026-120506, CVE-2026-111182, CVE-2026-111186, CVE-2026-111189). The maintainer has not shipped a fix. `utils/fastjson.py` keeps the same interface but now runs on the standard library `json` module. Large payloads take longer to encode and decode: a 15 KB event goes from about 0.02 ms to 0.12 ms per round trip.
