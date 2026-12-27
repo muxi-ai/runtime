@@ -18,8 +18,8 @@ now built on the standard library. The behaviour callers rely on is unchanged:
   NaN and Infinity serialize as null.
 - dumps raises TypeError for anything it cannot serialize.
 - loads accepts str, bytes, bytearray and memoryview, and raises
-  JSONDecodeError for any invalid input, including NaN, Infinity, invalid
-  UTF-8, lone surrogates and nesting that is too deep.
+  JSONDecodeError for any invalid input, including NaN, Infinity, floats out
+  of range, invalid UTF-8, lone surrogates and nesting that is too deep.
 - separators, parsing hooks (object_hook, parse_float, parse_int,
   parse_constant, cls) and formatting options (skipkeys, ensure_ascii,
   check_circular, allow_nan) are accepted but ignored.
@@ -99,6 +99,13 @@ def _reject_constant(name):
     raise ValueError(f"{name} is not valid JSON")
 
 
+def _parse_finite_float(text):
+    value = float(text)
+    if math.isinf(value):
+        raise ValueError(f"{text} is out of range")
+    return value
+
+
 def loads(s, **kwargs):
     if isinstance(s, (bytes, bytearray, memoryview)):
         try:
@@ -108,7 +115,9 @@ def loads(s, **kwargs):
     elif not isinstance(s, str):
         raise JSONDecodeError("Input must be bytes, bytearray, memoryview, or str", "", 0)
     try:
-        result = _json.loads(s, parse_constant=_reject_constant)
+        if not s.isascii():
+            s.encode("utf-8")  # reject lone surrogates already in the text
+        result = _json.loads(s, parse_float=_parse_finite_float, parse_constant=_reject_constant)
         if "\\ud" in s or "\\uD" in s:
             # Surrogate escapes are only valid in pairs; the stdlib lets lone ones through.
             _json.dumps(result, ensure_ascii=False).encode("utf-8")

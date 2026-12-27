@@ -72,7 +72,20 @@ class TestLoads:
 
     @pytest.mark.parametrize(
         "value",
-        ["", "NaN", "[Infinity]", b"\xff", r'"\ud800"', "[" * 100_000, "1 2", None, 5],
+        [
+            "",
+            "NaN",
+            "[Infinity]",
+            "1e400",
+            '{"value":-1e400}',
+            b"\xff",
+            r'"\ud800"',
+            '"' + chr(0xD800) + '"',
+            "[" * 100_000,
+            "1 2",
+            None,
+            5,
+        ],
     )
     def test_invalid_input_raises_json_decode_error(self, value):
         with pytest.raises(json.JSONDecodeError):
