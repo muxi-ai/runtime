@@ -2,6 +2,14 @@
 
 ## [unreleased]
 
+### Security: orjson removed, vulnerable dependencies updated
+
+**orjson is no longer a dependency.** Every orjson release up to 3.13.0 has unpatched vulnerabilities: heap overflows in `dumps` that can lead to code execution, and a key-cache collision in `loads` that lets crafted JSON change field names (CVE-2026-120506, CVE-2026-111182, CVE-2026-111186, CVE-2026-111189). The maintainer has not shipped a fix. `utils/fastjson.py` keeps the same interface but now runs on the standard library `json` module. Large payloads take longer to encode and decode: a 15 KB event goes from about 0.02 ms to 0.12 ms per round trip.
+
+Output is the same except for two cases. Very small floats are written as `1e-07` instead of `1e-7`, which is the same JSON number. Dicts with non-string keys such as integers, and integers above 64 bits, now serialize instead of raising `TypeError`.
+
+New floors: `filelock>=4.3.0`, `pypdf>=7.2.0`, `aiohttp>=3.14.4`. `requirements.txt` now carries the same floors as `pyproject.toml` for mcp, starlette, aiohttp and bokeh. The lockfile also moves transformers to 5.27.1 and huggingface-hub to 2.8.0.
+
 ### Trigger frontmatter accepts an `icon` key
 
 **New trigger frontmatter key: `icon`**, display metadata for formation editors such as `icon: flash-amber` (an icon code and a colour name). The runtime accepts it and ignores it: it does not change routing, is not validated, and stays out of the template body, so it never reaches the model. Before this, a trigger file with an `icon` line was rejected with a 400 as an unknown frontmatter key.
