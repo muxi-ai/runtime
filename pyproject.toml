@@ -108,7 +108,7 @@ dependencies = [
     # spiked RSS to ~8.7 GB on Apple Silicon). 0.20260422.3 added the
     # `local-cuda` extra used by Dockerfile.cuda and completed
     # revision= plumbing for the local/<repo>:<revision> slug.
-    "onellm[cache]>=0.20260514.0",
+    "onellm[cache]>=0.20261230.0",
     "boto3>=1.43.30",  # AWS SDK for OneLLM Bedrock provider
     "google-cloud-aiplatform>=1.157.0",  # Google Cloud for OneLLM Vertex AI provider
 
@@ -242,7 +242,7 @@ sftp = [
 # CPU torch wheel specifically (vs. the default PyPI CUDA wheel on Linux
 # x86_64) should pass ``--index-url https://download.pytorch.org/whl/cpu``.
 pytorch = [
-    "onellm[cache,local-pytorch]>=0.20260514.0",
+    "onellm[cache,local-pytorch]>=0.20261230.0",
     "torch>=2.0.0",
     "torchvision>=0.27.0",
 ]
@@ -260,7 +260,7 @@ pytorch = [
 # without CUDA drivers, ``faiss-gpu-cu12`` has no installable wheel and pip
 # will fail with a clear ``No matching distribution`` error.
 cuda = [
-    "onellm[local-cuda]>=0.20260514.0",
+    "onellm[local-cuda]>=0.20261230.0",
     "faissx-gpu>=0.20260422.2",
     "torch>=2.0.0",
     "torchvision>=0.15.0",
