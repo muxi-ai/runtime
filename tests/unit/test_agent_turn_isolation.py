@@ -7,6 +7,8 @@ from typing import Any, Dict, List
 import pytest
 
 from muxi.runtime.formation.agents.agent import Agent, _current_turn
+from muxi.runtime.formation.agents.skill_dispatch import handle_activate_skill
+from muxi.runtime.formation.skills.skill_manager import SkillManager
 
 
 class _Overlord:
@@ -109,6 +111,32 @@ async def test_activated_skill_is_kept_for_its_session_only() -> None:
 
     assert result == {"status": "activated"}
     assert agent._session_skills == {"one": "\n\nHow to make a PDF"}
+
+
+async def test_active_skill_is_loaded_again_when_its_instructions_are_missing(tmp_path) -> None:
+    folder = tmp_path / "pdf"
+    folder.mkdir()
+    (folder / "SKILL.md").write_text(
+        "---\nname: pdf\ndescription: Make a PDF\n---\nHow to make a PDF"
+    )
+    overlord = _Overlord()
+    overlord.skill_manager = SkillManager(skills_dir=tmp_path)
+    overlord.skill_manager.load_public_skills(["pdf"])
+
+    async def activate(agent_id: str, messages: List[Dict[str, Any]]) -> str:
+        result = await handle_activate_skill(
+            agent_id, {"skill_name": "pdf"}, overlord, messages, "session"
+        )
+        return result["status"]
+
+    first = [{"role": "system", "content": "You are helpful."}]
+    assert await activate("one", first) == "activated"
+    assert await activate("one", first) == "already_active"
+    assert first[0]["content"].count("How to make a PDF") == 1
+
+    other_agent = [{"role": "system", "content": "You are also helpful."}]
+    assert await activate("two", other_agent) == "activated"
+    assert "How to make a PDF" in other_agent[0]["content"]
 
 
 def test_planner_knows_the_conversation_and_the_files() -> None:

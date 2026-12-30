@@ -11918,8 +11918,8 @@ Agent response: {raw_response}"""
         here. Per-task and total byte budgets are enforced via
         ``_render_task_body`` so a 200-task workflow can't blow the
         persona model's context window. With ``workflow``, tasks that no
-        other task builds on may use all of the remaining total: they hold
-        the end result, such as the report itself.
+        other task builds on share the rest of the total: they hold the end
+        results, such as the report itself.
 
         Output format::
 
@@ -11940,6 +11940,15 @@ Agent response: {raw_response}"""
             for task in (workflow.tasks.values() if workflow else ())
             for dependency in task.dependencies
         }
+        is_final = [
+            bool(workflow) and result.get("task_id") not in needed_by_others
+            for result in successful_results
+        ]
+        per_step = self._SYNTHESIS_PER_TASK_BUDGET
+        if any(is_final) and not all(is_final):
+            # Many steps must not use up the space of the end results
+            steps = is_final.count(False)
+            per_step = min(per_step, self._SYNTHESIS_TOTAL_BUDGET // 2 // steps)
 
         consumed = 0
         for i, result in enumerate(successful_results, 1):
@@ -11947,11 +11956,12 @@ Agent response: {raw_response}"""
             outputs = result.get("outputs", {})
 
             remaining = max(0, self._SYNTHESIS_TOTAL_BUDGET - consumed)
-            per_task = (
-                remaining
-                if workflow and result.get("task_id") not in needed_by_others
-                else min(self._SYNTHESIS_PER_TASK_BUDGET, remaining)
-            )
+            if is_final[i - 1]:
+                finals_left = sum(is_final[i - 1 :])
+                steps_left = len(is_final) - i + 1 - finals_left
+                per_task = (remaining - steps_left * per_step) // finals_left
+            else:
+                per_task = min(per_step, remaining)
 
             body, hints, artifacts = self._render_task_body(outputs, per_task)
 

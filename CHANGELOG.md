@@ -29,7 +29,7 @@ The agent now keeps the data that these models need back with each tool call: Ge
 
 An agent kept the messages of its current turn on the agent itself, which all conversations share. State from one turn could still be there for the next turn, or change while another turn was running. Every message now gets its own copy, which starts from the agent's system message and is dropped at the end. Update multi-user deployments.
 
-Skills that a session activated stay active for that session's later messages.
+Skills that a session activated stay active for that session's later messages. An agent that lacks the instructions of an active skill, for example because another agent activated it, now gets them.
 
 ### Fixed: uploaded files were ignored
 
@@ -40,7 +40,7 @@ Skills that a session activated stay active for that session's later messages.
 
 - The plan of a workflow is now JSON instead of free text. Current models format free text in many ways, and the runtime lost the order of the tasks or the whole plan. Tasks then ran before the results they needed.
 - The answer of a workflow is now written for the user. Before, the user got the raw output of every task.
-- The final task of a workflow, such as a report, is no longer cut at 2,000 characters.
+- The final task of a workflow, such as a report, is no longer cut at 2,000 characters. Several reports share the space, and many steps no longer push out the final report.
 
 ### Fixed: wrong questions back to the user
 

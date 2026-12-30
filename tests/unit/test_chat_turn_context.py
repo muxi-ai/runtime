@@ -166,3 +166,39 @@ async def test_workflow_answer_is_written_for_the_user() -> None:
     notes, end_result = raw.split("### Task 2")
     assert "truncated" in notes
     assert "truncated" not in end_result
+
+
+def _reports(workflow: Workflow, words: int) -> str:
+    results = [
+        {
+            "task_id": task_id,
+            "description": task_id,
+            "status": "completed",
+            "outputs": {"main": {"result": f"start of {task_id} " + "word " * words}},
+        }
+        for task_id in workflow.tasks
+    ]
+    return Overlord.__new__(Overlord)._consolidate_workflow_results(results, results, workflow)
+
+
+def test_independent_reports_share_the_space() -> None:
+    names = ["one", "two", "three"]
+    workflow = Workflow(id="wrk_1", user_request="x", tasks={n: _task(n) for n in names})
+
+    sections = _reports(workflow, 10_000).split("### Task ")[1:]
+
+    assert len(sections) == 3
+    for name, section in zip(names, sections):
+        assert f"start of {name}" in section
+        assert len(section) > 5_000
+
+
+def test_many_steps_leave_space_for_the_report() -> None:
+    steps = [f"step_{i}" for i in range(30)]
+    tasks = {step: _task(step) for step in steps}
+    tasks["report"] = _task("report", *steps)
+
+    raw = _reports(Workflow(id="wrk_1", user_request="x", tasks=tasks), 1_000)
+
+    assert len(raw.split("### Task 31")[1]) > 4_900
+    assert all(f"start of {step} " in raw for step in steps)
