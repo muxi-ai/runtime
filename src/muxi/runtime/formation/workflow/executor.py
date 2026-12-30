@@ -1890,6 +1890,12 @@ class WorkflowExecutor:
                 if stderr:
                     prompt_parts.append(f"  Stderr: {stderr[:200]}")
 
+        # A task's agent only sees this prompt, so uploaded files must be part of it
+        if context.get("file_results"):
+            prompt_parts.append("")
+            prompt_parts.append("## Files attached by the user (already processed)")
+            prompt_parts.append(context["file_results"])
+
         # Add dependency outputs — extract the actual content from each prior step's result
         if context.get("inputs"):
             prompt_parts.append("")

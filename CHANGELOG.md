@@ -21,6 +21,28 @@ The agent now keeps the data that these models need back with each tool call: Ge
 - `temperature=0` was replaced by the model's default (0.7). Classification calls that ask for 0 now get it.
 - `LLM.chat(files=[...])` sent the files as a request field that OpenAI rejects. They are now part of the last user message.
 
+### Fixed: each message now has its own agent state
+
+An agent kept the messages of its current turn on the agent itself, which all conversations share. State from one turn could still be there for the next turn, or change while another turn was running. Every message now gets its own copy, which starts from the agent's system message and is dropped at the end. Update multi-user deployments.
+
+Skills that a session activated stay active for that session's later messages.
+
+### Fixed: uploaded files were ignored
+
+- The clarification step did not see the results of uploaded files, so MUXI asked the user to attach a file that was already attached.
+- Workflow tasks did not get the uploaded files either.
+
+### Fixed: workflows with current models
+
+- The plan of a workflow is now JSON instead of free text. Current models format free text in many ways, and the runtime lost the order of the tasks or the whole plan. Tasks then ran before the results they needed.
+- The answer of a workflow is now written for the user. Before, the user got the raw output of every task.
+- The final task of a workflow, such as a report, is no longer cut at 2,000 characters.
+
+### Fixed: wrong questions back to the user
+
+- A service that needs no credentials no longer leads to "Please configure your API credentials".
+- The planning step now sees the earlier conversation. It understands "how old is he?" after a message about a dog, and acts on "yes, go ahead" more often.
+
 ### Audio transcription moves to gpt-transcribe
 
 OpenAI shuts down `whisper-1` and the `gpt-4o-transcribe` models on February 26, 2027. After that date, a formation with `audio: "openai/whisper-1"` would fail its model check at startup.

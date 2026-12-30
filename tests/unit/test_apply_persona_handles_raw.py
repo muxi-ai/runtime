@@ -61,10 +61,11 @@ def test_persona_prompt_max_tokens_unchanged() -> None:
     truncate replies on workflow-rich turns.
     """
     source = inspect.getsource(Overlord._apply_persona)
-    # Two distinct LLM call sites in the method (non-actionable + actionable);
-    # both should pass max_tokens=2000 OR max_tokens=300 (the short
-    # non-actionable path). Neither should drop below those thresholds.
-    assert "max_tokens=2000" in source
+    # Two distinct LLM call sites in the method. The actionable one passes the
+    # ``max_tokens`` argument on: 2000 unless the caller (a workflow) allows more.
+    assert inspect.signature(Overlord._apply_persona).parameters["max_tokens"].default == 2000
+    assert "max_tokens=max_tokens" in source
+    assert Overlord._WORKFLOW_ANSWER_TOKENS >= 2000
     # The non-actionable short path (no agent response) is intentionally
     # capped lower; that's a documented difference, not a regression.
     assert "max_tokens=300" in source

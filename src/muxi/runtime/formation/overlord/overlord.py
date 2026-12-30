@@ -267,6 +267,54 @@ SUCCESS_STATE_VALUES = {TaskStatus.COMPLETED.value, TaskStatus.DONE.value, "comp
 CREDENTIAL_COLLECT_PENDING_TYPE = "credential_collect"
 
 
+def _file_results(message: str) -> str:
+    """Return the file processing results of an enhanced message, without the heading."""
+    start = message.find("=== FILE PROCESSING RESULTS")
+    if start == -1:
+        return ""
+    start = message.find("\n", start) + 1
+    ends = [
+        position
+        for position in (
+            message.find("=== RELEVANT MEMORIES ===", start),
+            message.find("=== CONVERSATION CONTEXT", start),
+            message.find("=== CURRENT REQUEST ===", start),
+        )
+        if position != -1
+    ]
+    return message[start : min(ends, default=len(message))].strip()
+
+
+def _sections_to_preserve(message: str) -> str:
+    """
+    Return the file results and memories of an enhanced message.
+
+    Clarification rebuilds the message from the conversation history. Without these
+    sections it asks the user to attach a file that was already attached.
+    """
+    starts = [
+        position
+        for position in (
+            message.find("=== FILE PROCESSING RESULTS"),
+            message.find("=== RELEVANT MEMORIES ==="),
+        )
+        if position != -1
+    ]
+    if not starts:
+        return ""
+
+    start = min(starts)
+    ends = [
+        position
+        for position in (
+            message.find("=== CONVERSATION CONTEXT", start),
+            message.find("=== CURRENT REQUEST ===", start),
+        )
+        if position != -1
+    ]
+    return message[start : min(ends, default=len(message))].rstrip() + "\n\n"
+
+
 class Overlord:
     """
     Overlord for managing agents, memory, and interactions with enhanced workflow orchestration.
@@ -3470,6 +3518,7 @@ class Overlord:
         user_message: str,
         session_id: Optional[str] = None,
         stream_deltas: bool = False,
+        max_tokens: int = 2000,
     ) -> str:
         """
         Apply the overlord persona to format a response.
@@ -3486,6 +3535,7 @@ class Overlord:
                 ``content`` streaming event. Call sites that post-process the
                 persona output (e.g. credential-option formatting) must NOT
                 opt in, or clients would see text the user never receives.
+            max_tokens: Longest reply to allow when formatting an agent response.
 
         Returns:
             Formatted response with persona applied
@@ -3719,7 +3769,7 @@ Agent response: {raw_response}"""
                 # the final stage); streams content deltas when the call
                 # site opted in and gates allow it.
                 response = await self._persona_llm_call(
-                    llm, messages, max_tokens=2000, stream_deltas=stream_deltas
+                    llm, messages, max_tokens=max_tokens, stream_deltas=stream_deltas
                 )
 
                 # Check cancellation after LLM call returns
@@ -8986,27 +9036,9 @@ Agent response: {raw_response}"""
                                         elif role == "assistant":
                                             context_lines.append(f"Assistant: {content}")
                                 if context_lines:
-                                    # IMPORTANT: Preserve any existing memory sections from the original message
-                                    # Only add buffer context, don't lose long-term memories
-                                    preserved_sections = ""
-                                    if "=== RELEVANT MEMORIES ===" in message:
-                                        # Extract and preserve the memory section
-                                        mem_start = message.find("=== RELEVANT MEMORIES ===")
-                                        # Find the end of the memory section (next section or end of message)
-                                        mem_end = len(message)
-                                        for section_marker in [
-                                            "=== CONVERSATION CONTEXT ===",
-                                            "=== CURRENT REQUEST ===",
-                                        ]:
-                                            if section_marker in message[mem_start + 10 :]:
-                                                marker_pos = message.find(
-                                                    section_marker, mem_start + 10
-                                                )
-                                                if marker_pos != -1 and marker_pos < mem_end:
-                                                    mem_end = marker_pos
-                                        preserved_sections = (
-                                            message[mem_start:mem_end].rstrip() + "\n\n"
-                                        )
+                                    # Only add buffer context: keep the file results and
+                                    # long-term memories of the original message.
+                                    preserved_sections = _sections_to_preserve(message)
 
                                     enhanced_message = (
                                         f"=== CONVERSATION CONTEXT ===\n"
@@ -11141,6 +11173,7 @@ Agent response: {raw_response}"""
                 "session_id": session_id,
                 "request_id": request_id,
                 "original_message": message,
+                "file_results": _file_results(message),
             }
 
             # Check if this is a STRICTLY LINEAR SOP workflow (each task depends
@@ -11742,12 +11775,12 @@ Agent response: {raw_response}"""
                     metadata={"synthesis_method": "error_summary"},
                 )
 
-            # Deterministic consolidation — no LLM call here. The
-            # final user-facing prose is produced by ``_apply_persona``
-            # downstream, which now absorbs structured input directly
-            # (see Overlord._apply_persona). Saves one LLM hop per
-            # workflow turn (~2-5 s) on top of the agent-side savings.
-            consolidated = self._consolidate_workflow_results(successful_results, task_results)
+            # Deterministic consolidation: no LLM call for this part.
+            # ``_apply_persona`` below absorbs the structured input directly
+            # and writes the user-facing prose in one call.
+            consolidated = self._consolidate_workflow_results(
+                successful_results, task_results, workflow
+            )
             observability.observe(
                 event_type=observability.ConversationEvents.AGENT_PLANNING,
                 level=observability.EventLevel.INFO,
@@ -11765,7 +11798,9 @@ Agent response: {raw_response}"""
             )
             return MuxiResponse(
                 role="assistant",
-                content=consolidated,
+                content=await self._apply_persona(
+                    consolidated, original_request, max_tokens=self._WORKFLOW_ANSWER_TOKENS
+                ),
                 metadata={"synthesis_method": "deterministic_consolidator"},
             )
 
@@ -11794,6 +11829,8 @@ Agent response: {raw_response}"""
     # Static template (descriptions, instructions, hints) is not counted.
     _SYNTHESIS_PER_TASK_BUDGET: int = 2_000
     _SYNTHESIS_TOTAL_BUDGET: int = 20_000
+    # Room for the answer of a workflow, which can be a full report.
+    _WORKFLOW_ANSWER_TOKENS: int = 8_000
 
     def _render_task_body(self, outputs: Dict[str, Any], budget: int) -> Tuple[str, str, str]:
         """Render a single task's outputs for the synthesis prompt.
@@ -11872,6 +11909,7 @@ Agent response: {raw_response}"""
         self,
         successful_results: List[Dict[str, Any]],
         all_results: List[Dict[str, Any]],
+        workflow: Optional[Workflow] = None,
     ) -> str:
         """Render workflow task results as a deterministic structured string.
 
@@ -11879,7 +11917,9 @@ Agent response: {raw_response}"""
         the single LLM pass on the way back to the user. No LLM call
         here. Per-task and total byte budgets are enforced via
         ``_render_task_body`` so a 200-task workflow can't blow the
-        persona model's context window.
+        persona model's context window. With ``workflow``, tasks that no
+        other task builds on may use all of the remaining total: they hold
+        the end result, such as the report itself.
 
         Output format::
 
@@ -11895,6 +11935,11 @@ Agent response: {raw_response}"""
             - <description>: <error>
         """
         parts: List[str] = []
+        needed_by_others = {
+            dependency
+            for task in (workflow.tasks.values() if workflow else ())
+            for dependency in task.dependencies
+        }
 
         consumed = 0
         for i, result in enumerate(successful_results, 1):
@@ -11902,7 +11947,11 @@ Agent response: {raw_response}"""
             outputs = result.get("outputs", {})
 
             remaining = max(0, self._SYNTHESIS_TOTAL_BUDGET - consumed)
-            per_task = min(self._SYNTHESIS_PER_TASK_BUDGET, remaining)
+            per_task = (
+                remaining
+                if workflow and result.get("task_id") not in needed_by_others
+                else min(self._SYNTHESIS_PER_TASK_BUDGET, remaining)
+            )
 
             body, hints, artifacts = self._render_task_body(outputs, per_task)
 
