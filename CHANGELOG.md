@@ -2,6 +2,14 @@
 
 ## [unreleased]
 
+### Audio transcription moves to gpt-transcribe
+
+OpenAI shuts down `whisper-1` and the `gpt-4o-transcribe` models on February 26, 2027. After that date, a formation with `audio: "openai/whisper-1"` would fail its model check at startup.
+
+- Formations that name one of these models now use `openai/gpt-transcribe` instead. No formation change is needed.
+- **The `audio` model you configure is now the one that runs.** Before, the runtime replaced every audio model with `<provider>/whisper-1`, so `groq/whisper-large-v3`, for example, was sent as `groq/whisper-1`.
+- Transcripts can read differently. For example, `gpt-transcribe` may write numbers as words where Whisper wrote digits.
+
 ## v1.20261227.0
 
 ### Security: orjson removed, vulnerable dependencies updated

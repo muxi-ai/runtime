@@ -98,6 +98,22 @@ from ..multimodal import (
     ProcessingMode,
 )
 
+# OpenAI shuts these down on 2027-02-26. The runtime only uses the transcribed text,
+# which the replacement also returns, so formations that name them keep working.
+_RETIRED_TRANSCRIPTION_MODELS = {
+    "openai/whisper-1",
+    "openai/gpt-4o-transcribe",
+    "openai/gpt-4o-transcribe-diarize",
+    "openai/gpt-4o-mini-transcribe",
+    "openai/gpt-4o-mini-transcribe-2025-03-20",
+    "openai/gpt-4o-mini-transcribe-2025-12-15",
+}
+
+
+def resolve_transcription_model(model: str) -> str:
+    """Replace a transcription model that OpenAI is retiring; return others unchanged."""
+    return "openai/gpt-transcribe" if model in _RETIRED_TRANSCRIPTION_MODELS else model
+
 
 class OneLLMCacheWarningFilter(logging.Filter):
     """Filter out harmless OneLLM semantic cache warnings."""
@@ -1945,7 +1961,7 @@ Provide a helpful, conversational response that directly addresses what the user
 
         Args:
             audio_file: The audio file to transcribe (path or bytes).
-            model: The transcription model to use (default: uses provider default).
+            model: The transcription model to use (default: this instance's model).
             **kwargs: Additional parameters like language, prompt, response_format.
 
         Returns:
@@ -1967,14 +1983,7 @@ Provide a helpful, conversational response that directly addresses what the user
                         retryable=False,
                     )
 
-            # Use the transcription model from init or default to whisper-1
-            transcription_model = model or self.model_name
-
-            # For transcription models, we might need to adjust the model name
-            # e.g., "openai/gpt-4" -> "openai/whisper-1"
-            if "/" in transcription_model and not transcription_model.endswith("whisper-1"):
-                provider = transcription_model.split("/")[0]
-                transcription_model = f"{provider}/whisper-1"
+            transcription_model = resolve_transcription_model(model or self.model_name)
 
             # Prepare parameters
             params = {

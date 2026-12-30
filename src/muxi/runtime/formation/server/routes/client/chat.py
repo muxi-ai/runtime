@@ -352,7 +352,7 @@ async def audiochat(
     """
     Send audio files (voice notes) for transcription and conversational response.
 
-    The audio is transcribed first using a speech-to-text model (e.g., Whisper),
+    The audio is transcribed first using a speech-to-text model (e.g., gpt-transcribe),
     then the transcribed text is used as the user's message for the conversation.
 
     This endpoint is designed for voice note interactions (WhatsApp, Telegram, etc.)

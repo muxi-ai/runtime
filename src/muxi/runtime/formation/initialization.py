@@ -585,7 +585,7 @@ async def _execute_single_probe(model: str, kind: str) -> None:
             kwargs["revision"] = revision
         await Embedding.acreate(**kwargs)
     elif kind == "audio":
-        # Audio capability slugs (e.g. ``openai/whisper-1``) are
+        # Audio capability slugs (e.g. ``openai/gpt-transcribe``) are
         # transcription models, not chat models. Probe them through the
         # same OneLLM transport the runtime uses at request time
         # (services/llm/llm.py -> AudioTranscription.create) so we
@@ -593,7 +593,15 @@ async def _execute_single_probe(model: str, kind: str) -> None:
         # on "this is not a chat model" 404s.
         from onellm.audio import AudioTranscription
 
-        await AudioTranscription.create(file=_PROBE_AUDIO_WAV, model=model)
+        from ..services.llm.llm import resolve_transcription_model
+
+        # OneLLM names raw bytes "audio.mp3", and gpt-transcribe rejects a WAV
+        # with that extension.
+        await AudioTranscription.create(
+            file=_PROBE_AUDIO_WAV,
+            model=resolve_transcription_model(model),
+            filename="probe.wav",
+        )
     else:
         from onellm import ChatCompletion
 

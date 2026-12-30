@@ -36,6 +36,7 @@ Skip semantics:
 
 from __future__ import annotations
 
+import io
 import os
 from types import SimpleNamespace
 
@@ -219,6 +220,23 @@ async def test_valid_audio_slug_succeeds_real_openai():
     formation = _make_formation({"audio": {"model": "openai/whisper-1"}})
     # Must not raise.
     await init_mod.probe_declared_models(formation)
+
+
+@pytest.mark.asyncio
+@_NEEDS_OPENAI
+@pytest.mark.parametrize("model", ["openai/whisper-1", "openai/gpt-transcribe"])
+async def test_transcribe_returns_text_real_openai(model):
+    """Request-time transcription works for the retired slug and its replacement.
+
+    Silence gives an empty transcript with ``gpt-transcribe``, while
+    ``whisper-1`` makes up a word, so this also shows which model ran.
+    """
+    from muxi.runtime.services.llm.llm import LLM
+
+    llm = LLM(model=model, api_key=os.environ["OPENAI_API_KEY"])
+    audio = io.BytesIO(init_mod._PROBE_AUDIO_WAV)
+    audio.name = "silence.wav"
+    assert await llm.transcribe(audio) == ""
 
 
 @pytest.mark.asyncio
