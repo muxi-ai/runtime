@@ -12,7 +12,7 @@ What is covered here:
   needs **no API key** - HF rejects bare repo ids without auth.
 - A typo'd cloud slug (``openai/gpt-4o-min``) hitting real OpenAI
   and surfacing a real 404 with the cloud-typo hint.
-- A valid cloud slug (``openai/gpt-4o-mini``) succeeding through to
+- A valid cloud slug (``openai/gpt-5.4-mini``) succeeding through to
   the next probe.
 - Authentication errors (set a deliberately bogus key) being
   classified as warn-and-continue rather than fatal.
@@ -188,14 +188,15 @@ async def test_cloud_typo_aborts_with_404_real_openai():
 
 @pytest.mark.asyncio
 @_NEEDS_OPENAI
-async def test_valid_cloud_slug_succeeds_real_openai():
+@pytest.mark.parametrize("model", ["openai/gpt-5.4", "openai/gpt-5.4-mini", "openai/gpt-6-luna"])
+async def test_valid_cloud_slug_succeeds_real_openai(model):
     """A valid cloud slug must NOT raise.
 
-    Sanity for the happy path: probe makes a real 1-token chat call,
-    returns successfully, formation init proceeds. Fractions of a
-    cent per run.
+    Regression coverage for reasoning models: the probe used to allow one
+    output token, which they reject, so no current OpenAI model could start.
+    Fractions of a cent per run.
     """
-    formation = _make_formation({"text": {"model": "openai/gpt-4o-mini"}})
+    formation = _make_formation({"text": {"model": model}})
     # Must not raise.
     await init_mod.probe_declared_models(formation)
 
@@ -283,7 +284,7 @@ async def test_authentication_error_warns_and_continues_real_openai():
         "openai",
     )
     try:
-        formation = _make_formation({"text": {"model": "openai/gpt-4o-mini"}})
+        formation = _make_formation({"text": {"model": "openai/gpt-5.4-mini"}})
         # Must not raise: AuthenticationError is in the warn-and-continue
         # bucket (we cannot reliably distinguish missing vs invalid key
         # from the error class alone).

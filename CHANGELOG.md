@@ -2,6 +2,12 @@
 
 ## [unreleased]
 
+### Fixed: formations could not start with current OpenAI models
+
+The startup check asked the model for a single output token. OpenAI's reasoning models reject that, so the runtime refused to start with any GPT-5 or GPT-6 model. OpenAI shuts down `gpt-4o`, `gpt-4o-mini` and `gpt-4.1` on January 14, 2027, and formations that use them must move to a model such as `openai/gpt-5.4` or `openai/gpt-5.4-mini`. The check now allows 256 tokens.
+
+The runtime's own fallback models are now `gpt-5.4` and `gpt-5.4-mini` instead of `gpt-4o`, `gpt-4o-mini` and `gpt-4`.
+
 ### Audio transcription moves to gpt-transcribe
 
 OpenAI shuts down `whisper-1` and the `gpt-4o-transcribe` models on February 26, 2027. After that date, a formation with `audio: "openai/whisper-1"` would fail its model check at startup.

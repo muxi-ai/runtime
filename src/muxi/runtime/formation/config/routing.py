@@ -52,7 +52,7 @@ class RoutingConfig(BaseModel):
     """
 
     model: str = Field(
-        default="openai/gpt-4o-mini",
+        default="openai/gpt-5.4-mini",
         description="The model to use for routing decisions in OneLLM format (provider/model)",
     )
 

@@ -608,7 +608,9 @@ async def _execute_single_probe(model: str, kind: str) -> None:
         await ChatCompletion.acreate(
             model=model,
             messages=[{"role": "user", "content": "ping"}],
-            max_tokens=1,
+            # Reasoning models fail with an InvalidRequestError when the limit leaves
+            # no room to reason and answer, which would abort init for a valid slug.
+            max_tokens=256,
         )
 
 

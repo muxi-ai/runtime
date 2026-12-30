@@ -4029,7 +4029,7 @@ Agent response: {raw_response}"""
             llm_config = overlord_config.get("llm", {})
             # Fall back to the formation's text model when no overlord-specific model is set
             _text_cfg = self._capability_models.get("text", {})
-            _default_routing_model = _text_cfg.get("model", "openai/gpt-4o-mini")
+            _default_routing_model = _text_cfg.get("model", "openai/gpt-5.4-mini")
             _default_routing_api_key = _text_cfg.get("api_key")
             self.routing_model = await self.create_model(
                 model=llm_config.get("model", _default_routing_model),
@@ -4518,7 +4518,7 @@ Agent response: {raw_response}"""
 
     async def create_model(
         self,
-        model: str = "openai/gpt-4o",
+        model: str = "openai/gpt-5.4",
         api_key: Optional[str] = None,
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,

@@ -761,7 +761,7 @@ class LLM:
 
     def __init__(
         self,
-        model: str = "openai/gpt-4o",
+        model: str = "openai/gpt-5.4",
         api_key: Optional[str] = None,
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,

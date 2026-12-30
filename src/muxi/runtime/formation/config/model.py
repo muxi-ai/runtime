@@ -45,7 +45,7 @@ class ModelConfig(BaseModel):
         description="The AI provider to use for model requests",
     )
     model: str = Field(
-        default="gpt-4o",
+        default="gpt-5.4",
         description="The specific model name to use",
     )
 
