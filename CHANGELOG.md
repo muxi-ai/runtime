@@ -8,6 +8,19 @@ The startup check asked the model for a single output token. OpenAI's reasoning 
 
 The runtime's own fallback models are now `gpt-5.4` and `gpt-5.4-mini` instead of `gpt-4o`, `gpt-4o-mini` and `gpt-4`.
 
+### Fixed: short answers from reasoning models came back empty
+
+Routing, credential and clarification checks ask the model for 20 to 300 tokens. Reasoning counts toward that limit, so GPT-5.5, GPT-6 and other reasoning models could use it all and return nothing. When that happens, the runtime now repeats the call once with 4096 more tokens, and gives that model the extra room from then on. Models that do not reason keep their exact limit.
+
+### Fixed: tool loops with Gemini and DeepSeek
+
+The agent now keeps the data that these models need back with each tool call: Gemini's thought signature and DeepSeek's `reasoning_content`. DeepSeek refuses the second request of a tool loop without it.
+
+### Fixed: temperature 0 and files in LLM calls
+
+- `temperature=0` was replaced by the model's default (0.7). Classification calls that ask for 0 now get it.
+- `LLM.chat(files=[...])` sent the files as a request field that OpenAI rejects. They are now part of the last user message.
+
 ### Audio transcription moves to gpt-transcribe
 
 OpenAI shuts down `whisper-1` and the `gpt-4o-transcribe` models on February 26, 2027. After that date, a formation with `audio: "openai/whisper-1"` would fail its model check at startup.

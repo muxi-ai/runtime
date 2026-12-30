@@ -247,7 +247,7 @@ def initialize_llm_config(formation) -> None:
     # The ``_fallback_from_text`` flag is read by the model-init probe
     # (:func:`_build_unique_probes`) so it can skip probing a fallback
     # capability through its own transport. Without this flag, an audio
-    # capability falling back to a text/chat slug like ``openai/gpt-4o-mini``
+    # capability falling back to a text/chat slug like ``openai/gpt-5.4-mini``
     # would be probed via ``AudioTranscription``, which 404s because the
     # chat model has no audio endpoint - bricking every formation that
     # doesn't explicitly declare an audio model.
@@ -428,8 +428,8 @@ def _format_probe_fatal_message(model_slug: str, exc: Exception) -> str:
 
     return base + (
         "Common causes for cloud slugs:\n"
-        "  - Typo in the model name (e.g. 'openai/gpt-4o-min' vs "
-        "'openai/gpt-4o-mini').\n"
+        "  - Typo in the model name (e.g. 'openai/gpt-5.4-min' vs "
+        "'openai/gpt-5.4-mini').\n"
         "  - Model deprecated or genuinely missing from the provider.\n\n"
         "Fix the formation's model declaration and restart.\n"
     )

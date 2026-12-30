@@ -64,7 +64,7 @@
 #     - id: assistant
 #       system_message: "You are a helpful assistant"
 #       llm_models:
-#         - text: "openai/gpt-4o"
+#         - text: "openai/gpt-5.4"
 #   memory:
 #     buffer:
 #       enabled: true
@@ -4534,7 +4534,7 @@ Agent response: {raw_response}"""
         It's the preferred way to create models for use with agents.
 
         Args:
-            model: The model to use in "provider/model-name" format (e.g., "openai/gpt-4o").
+            model: The model to use in "provider/model-name" format (e.g., "openai/gpt-5.4").
                 This format works across all supported providers.
             api_key: API key for the provider. Supports secrets interpolation with
                 ${{ secrets.NAME }} syntax. If None, will attempt to use
@@ -6246,7 +6246,7 @@ Agent response: {raw_response}"""
 
                 # If no specific API key, try to get from global keys
                 if not api_key and hasattr(self, "_global_api_keys"):
-                    # Extract provider from model name (e.g., "openai/gpt-4o-mini" -> "openai")
+                    # Extract provider from model name (e.g., "openai/gpt-5.4-mini" -> "openai")
                     provider = model_name.split("/")[0] if "/" in model_name else "openai"
                     api_key = self._global_api_keys.get(provider)
 
@@ -6550,7 +6550,7 @@ Agent response: {raw_response}"""
                         f"Video analysis of {filename} failed: {str(e)}\n\n"
                         f"The model {model_name} may not support video input. "
                         f"For video analysis, please use a video-capable model such as "
-                        f"Google Gemini (google/gemini-pro-vision) which can analyze "
+                        f"Google Gemini (google/gemini-3.6-flash) which can analyze "
                         f"both video content and audio tracks."
                     )
             else:

@@ -26,7 +26,7 @@
 #         ambiguity_margin: 0.05         # classify margin below -> escalate T2
 #         t3_signal_score: 5             # T0 signal score at/above -> T3
 #         models:
-#           t2: "openai/gpt-4o-mini"     # optional; default extraction model
+#           t2: "openai/gpt-5.4-mini"     # optional; default extraction model
 #           t3: "anthropic/claude-..."   # optional; falls back to t2 model
 #         budget:
 #           t2_items_per_job: 100        # LLM-extraction cap per processing job

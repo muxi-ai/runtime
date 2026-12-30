@@ -31,7 +31,7 @@
 #
 #   # Created from formation YAML data in Overlord
 #   routing_config = RoutingConfig(
-#       model=yaml_data.get('model', 'openai/gpt-4o-mini'),
+#       model=yaml_data.get('model', 'openai/gpt-5.4-mini'),
 #       temperature=yaml_data.get('settings', {}).get('temperature', 0.2)
 #   )
 # =============================================================================

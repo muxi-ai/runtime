@@ -1298,6 +1298,27 @@ class Agent:
         extracted = "\n".join(captured_lines).strip()
         return extracted or user_message
 
+    @staticmethod
+    def _tool_call_for_history(tool_call: Any) -> Dict[str, Any]:
+        """Convert a tool call from a response to its form in the message history."""
+        if isinstance(tool_call, dict):
+            function = tool_call["function"]
+            name, arguments = function["name"], function["arguments"]
+            call_id, extra = tool_call["id"], tool_call.get("extra_content")
+        else:
+            name, arguments = tool_call.function.name, tool_call.function.arguments
+            call_id, extra = tool_call.id, getattr(tool_call, "extra_content", None)
+
+        converted: Dict[str, Any] = {
+            "id": call_id,
+            "type": "function",
+            "function": {"name": name, "arguments": arguments},
+        }
+        if isinstance(extra, dict):
+            # Gemini 3 and later expect their thought signature back
+            converted["extra_content"] = extra
+        return converted
+
     async def _call_active_model(self, active_model: LLM, method: str, *args, **kwargs):
         """
         Invoke an LLM method on the active model with override degradation.
@@ -3182,11 +3203,9 @@ class Agent:
                     if hasattr(message, "tool_calls") and message.tool_calls:
                         tool_calls = message.tool_calls
             elif isinstance(current_raw_response, dict) and "choices" in current_raw_response:
-                response_message = cast(
-                    Dict[str, Any], current_raw_response["choices"][0]["message"]
-                )
-                if "tool_calls" in response_message and response_message["tool_calls"]:
-                    tool_calls = response_message["tool_calls"]
+                message = cast(Dict[str, Any], current_raw_response["choices"][0]["message"])
+                if "tool_calls" in message and message["tool_calls"]:
+                    tool_calls = message["tool_calls"]
 
             # If no tool calls, break the loop
             if not tool_calls:
@@ -3389,31 +3408,20 @@ class Agent:
             # Add tool results to messages
             if tool_results:
                 # Add the assistant message with tool calls
-                self._messages.append(
-                    {
-                        "role": "assistant",
-                        "content": current_content or "",
-                        "tool_calls": [
-                            {
-                                "id": tc.id if hasattr(tc, "id") else tc["id"],
-                                "type": "function",
-                                "function": {
-                                    "name": (
-                                        tc.function.name
-                                        if hasattr(tc, "function")
-                                        else tc["function"]["name"]
-                                    ),
-                                    "arguments": (
-                                        tc.function.arguments
-                                        if hasattr(tc, "function")
-                                        else tc["function"]["arguments"]
-                                    ),
-                                },
-                            }
-                            for tc in tool_calls
-                        ],
-                    }
+                assistant_message: Dict[str, Any] = {
+                    "role": "assistant",
+                    "content": current_content or "",
+                    "tool_calls": [self._tool_call_for_history(tc) for tc in tool_calls],
+                }
+                # DeepSeek rejects the next request without its reasoning
+                reasoning = (
+                    message.get("reasoning_content")
+                    if isinstance(message, dict)
+                    else getattr(message, "reasoning_content", None)
                 )
+                if reasoning:
+                    assistant_message["reasoning_content"] = reasoning
+                self._messages.append(assistant_message)
 
                 # Add tool results
                 self._messages.extend(tool_results)
