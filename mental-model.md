@@ -352,7 +352,7 @@ different plan instead of returning the failure. Off by default; enable via
 **Flow:**
 ```python
 1. Validate files are audio/* MIME types
-2. Transcribe audio using speech-to-text model (e.g., Whisper)
+2. Transcribe audio using speech-to-text model (e.g., gpt-transcribe)
 3. Use transcription as user message → delegate to chat()
 ```
 
@@ -2123,7 +2123,7 @@ llm:
       api_key: "${{ secrets.OPENAI_API_KEY }}"
     - vision: "openai/gpt-4o"
     - embedding: "openai/text-embedding-3-small"
-    - audio: "openai/whisper-1"
+    - audio: "openai/gpt-transcribe"
 ```
 
 **Resolution logic:**

@@ -247,7 +247,7 @@ def initialize_llm_config(formation) -> None:
     # The ``_fallback_from_text`` flag is read by the model-init probe
     # (:func:`_build_unique_probes`) so it can skip probing a fallback
     # capability through its own transport. Without this flag, an audio
-    # capability falling back to a text/chat slug like ``openai/gpt-4o-mini``
+    # capability falling back to a text/chat slug like ``openai/gpt-5.4-mini``
     # would be probed via ``AudioTranscription``, which 404s because the
     # chat model has no audio endpoint - bricking every formation that
     # doesn't explicitly declare an audio model.
@@ -428,8 +428,8 @@ def _format_probe_fatal_message(model_slug: str, exc: Exception) -> str:
 
     return base + (
         "Common causes for cloud slugs:\n"
-        "  - Typo in the model name (e.g. 'openai/gpt-4o-min' vs "
-        "'openai/gpt-4o-mini').\n"
+        "  - Typo in the model name (e.g. 'openai/gpt-5.4-min' vs "
+        "'openai/gpt-5.4-mini').\n"
         "  - Model deprecated or genuinely missing from the provider.\n\n"
         "Fix the formation's model declaration and restart.\n"
     )
@@ -585,7 +585,7 @@ async def _execute_single_probe(model: str, kind: str) -> None:
             kwargs["revision"] = revision
         await Embedding.acreate(**kwargs)
     elif kind == "audio":
-        # Audio capability slugs (e.g. ``openai/whisper-1``) are
+        # Audio capability slugs (e.g. ``openai/gpt-transcribe``) are
         # transcription models, not chat models. Probe them through the
         # same OneLLM transport the runtime uses at request time
         # (services/llm/llm.py -> AudioTranscription.create) so we
@@ -593,14 +593,24 @@ async def _execute_single_probe(model: str, kind: str) -> None:
         # on "this is not a chat model" 404s.
         from onellm.audio import AudioTranscription
 
-        await AudioTranscription.create(file=_PROBE_AUDIO_WAV, model=model)
+        from ..services.llm.llm import resolve_transcription_model
+
+        # OneLLM names raw bytes "audio.mp3", and gpt-transcribe rejects a WAV
+        # with that extension.
+        await AudioTranscription.create(
+            file=_PROBE_AUDIO_WAV,
+            model=resolve_transcription_model(model),
+            filename="probe.wav",
+        )
     else:
         from onellm import ChatCompletion
 
         await ChatCompletion.acreate(
             model=model,
             messages=[{"role": "user", "content": "ping"}],
-            max_tokens=1,
+            # Reasoning models fail with an InvalidRequestError when the limit leaves
+            # no room to reason and answer, which would abort init for a valid slug.
+            max_tokens=256,
         )
 
 
