@@ -5,9 +5,14 @@ from types import SimpleNamespace
 import pytest
 from onellm.errors import InvalidRequestError
 
+from muxi.runtime.datatypes.observability import RequestContext
 from muxi.runtime.formation.agents.agent import Agent
 from muxi.runtime.services.llm import llm as llm_module
 from muxi.runtime.services.llm.llm import LLM
+from muxi.runtime.services.observability.context import (
+    get_current_request_context,
+    set_request_context,
+)
 
 ROOM = llm_module._REASONING_TOKEN_ROOM
 
@@ -58,6 +63,21 @@ async def test_retries_with_room_when_reasoning_used_the_limit(provider, starved
     assert await ask() == "travel"
     assert await ask() == "cook"
     assert limits(provider) == [50, 50 + ROOM, 50 + ROOM]
+
+
+async def test_tokens_of_both_calls_are_counted(provider):
+    first, second = reply("", "length"), reply("travel")
+    first.usage.update(prompt_tokens=10, completion_tokens=50, total_tokens=60)
+    second.usage.update(prompt_tokens=10, completion_tokens=5, total_tokens=15)
+    provider.replies = [first, second]
+    context = RequestContext(id="request", formation_id="formation")
+    previous = get_current_request_context()
+    set_request_context(context)
+    try:
+        await ask()
+    finally:
+        set_request_context(previous)
+    assert context.tokens.total[0] == 75
 
 
 async def test_a_long_answer_is_still_cut(provider):
