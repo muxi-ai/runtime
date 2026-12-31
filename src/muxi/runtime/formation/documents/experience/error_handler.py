@@ -260,7 +260,7 @@ class DocumentErrorHandler:
         """Initialize the intent detection service eagerly."""
         try:
             # Get LLM model from persona config or use default
-            llm_model = self.persona_config.get("error_classification_llm", "openai/gpt-4")
+            llm_model = self.persona_config.get("error_classification_llm", "openai/gpt-5.4")
 
             # Create LLM instance
             llm_service = LLM(model=llm_model, api_key=None)  # Will use env or config

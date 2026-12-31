@@ -28,7 +28,7 @@ class ModelConfig(BaseModel):
 
     Attributes:
         provider: The AI provider to use (e.g., "openai", "anthropic")
-        model: The specific model name (e.g., "gpt-4o", "claude-3-sonnet")
+        model: The specific model name (e.g., "gpt-5.4", "claude-sonnet-4-6")
         openai_api_key: OpenAI API key for authentication
         anthropic_api_key: Anthropic API key for authentication
         temperature: Model temperature for response randomness (0.0-1.0)
@@ -45,7 +45,7 @@ class ModelConfig(BaseModel):
         description="The AI provider to use for model requests",
     )
     model: str = Field(
-        default="gpt-4o",
+        default="gpt-5.4",
         description="The specific model name to use",
     )
 

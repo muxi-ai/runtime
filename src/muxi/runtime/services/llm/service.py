@@ -33,7 +33,7 @@
 #
 # Usage:
 #   service = await OneLLMService.get_instance()
-#   response = await service.chat("openai/gpt-4o", messages)
+#   response = await service.chat("openai/gpt-5.4", messages)
 #   embeddings = await service.embed("openai/text-embedding-ada-002", texts)
 # =============================================================================
 
@@ -319,7 +319,7 @@ class OneLLMService:
         Generate chat completion using specified model.
 
         Args:
-            model: Model string (e.g., "openai/gpt-4o")
+            model: Model string (e.g., "openai/gpt-5.4")
             messages: List of message dictionaries
             temperature: Sampling temperature
             max_tokens: Maximum tokens to generate

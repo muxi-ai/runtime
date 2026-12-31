@@ -2,6 +2,61 @@
 
 ## [unreleased]
 
+### OneLLM 0.20261230.0 is required
+
+This version makes tools work with GPT-5.6, GPT-6 and current models of other providers, and adds `gpt-transcribe`.
+
+### Fixed: formations could not start with current OpenAI models
+
+The startup check asked the model for a single output token. OpenAI's reasoning models reject that, so the runtime refused to start with any GPT-5 or GPT-6 model. OpenAI shuts down `gpt-4o`, `gpt-4o-mini` and `gpt-4.1` on January 14, 2027, and formations that use them must move to a model such as `openai/gpt-5.4` or `openai/gpt-5.4-mini`. The check now allows 256 tokens.
+
+The runtime's own fallback models are now `gpt-5.4` and `gpt-5.4-mini` instead of `gpt-4o`, `gpt-4o-mini` and `gpt-4`.
+
+### Fixed: short answers from reasoning models came back empty
+
+Routing, credential and clarification checks ask the model for 20 to 300 tokens. Reasoning counts toward that limit, so GPT-5.5, GPT-6 and other reasoning models could use it all and return nothing. When that happens, the runtime now repeats the call once with 4096 more tokens, and gives that model the extra room from then on. Models that do not reason keep their exact limit.
+
+### Fixed: tool loops with Gemini and DeepSeek
+
+The agent now keeps the data that these models need back with each tool call: Gemini's thought signature and DeepSeek's `reasoning_content`. DeepSeek refuses the second request of a tool loop without it.
+
+### Fixed: temperature 0 and files in LLM calls
+
+- `temperature=0` was replaced by the model's default (0.7). Classification calls that ask for 0 now get it.
+- `LLM.chat(files=[...])` sent the files as a request field that OpenAI rejects. They are now part of the last user message.
+
+### Fixed: each message now has its own agent state
+
+An agent kept the messages of its current turn on the agent itself, which all conversations share. State from one turn could still be there for the next turn, or change while another turn was running. Every message now gets its own copy, which starts from the agent's system message and is dropped at the end. Update multi-user deployments.
+
+Skills that a session activated stay active for that session's later messages. An agent that lacks the instructions of an active skill, for example because another agent activated it, now gets them.
+
+### Fixed: uploaded files were ignored
+
+- The clarification step did not see the results of uploaded files, so MUXI asked the user to attach a file that was already attached.
+- Workflow tasks did not get the uploaded files either.
+
+### Fixed: workflows with current models
+
+- The plan of a workflow is now JSON instead of free text. Current models format free text in many ways, and the runtime lost the order of the tasks or the whole plan. Tasks then ran before the results they needed.
+- The answer of a workflow is now written for the user. Before, the user got the raw output of every task.
+- The final task of a workflow, such as a report, is no longer cut at 2,000 characters. Several reports share the space, and many steps no longer push out the final report.
+
+### Fixed: wrong questions back to the user
+
+- A service that needs no credentials no longer leads to "Please configure your API credentials".
+- The planning step now sees the earlier conversation. It understands "how old is he?" after a message about a dog, and acts on "yes, go ahead" more often.
+
+### Audio transcription moves to gpt-transcribe
+
+OpenAI shuts down `whisper-1` and the `gpt-4o-transcribe` models on February 26, 2027. After that date, a formation with `audio: "openai/whisper-1"` would fail its model check at startup.
+
+- Formations that name one of these models now use `openai/gpt-transcribe` instead. No formation change is needed.
+- **The `audio` model you configure is now the one that runs.** Before, the runtime replaced every audio model with `<provider>/whisper-1`, so `groq/whisper-large-v3`, for example, was sent as `groq/whisper-1`.
+- Transcripts can read differently. For example, `gpt-transcribe` may write numbers as words where Whisper wrote digits.
+
+## v1.20261227.0
+
 ### Security: orjson removed, vulnerable dependencies updated
 
 **orjson is no longer a dependency.** Every orjson release up to 3.13.0 has unpatched vulnerabilities: heap overflows in `dumps` that can lead to code execution, and a key-cache collision in `loads` that lets crafted JSON change field names (CVE-2026-120506, CVE-2026-111182, CVE-2026-111186, CVE-2026-111189). The maintainer has not shipped a fix. `utils/fastjson.py` keeps the same interface but now runs on the standard library `json` module. Large payloads take longer to encode and decode: a 15 KB event goes from about 0.02 ms to 0.12 ms per round trip.

@@ -18,7 +18,7 @@
 #   from .llm import OneLLMService
 #
 #   service = await OneLLMService.get_instance()
-#   response = await service.chat("openai/gpt-4o", messages)
+#   response = await service.chat("openai/gpt-5.4", messages)
 # =============================================================================
 
 from ...datatypes.llm import (

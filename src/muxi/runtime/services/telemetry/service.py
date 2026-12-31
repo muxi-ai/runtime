@@ -467,7 +467,7 @@ class TelemetryService:
 
         Args:
             provider: Provider name (e.g., "openai", "anthropic")
-            model: Model name (e.g., "gpt-4o", "claude-3-sonnet")
+            model: Model name (e.g., "gpt-5.4", "claude-sonnet-4-6")
             cache_hit: Whether this was a cache hit
         """
         self._counters.increment_llm(provider, model, cache_hit)
