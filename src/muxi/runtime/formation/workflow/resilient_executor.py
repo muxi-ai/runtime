@@ -304,7 +304,17 @@ class ResilientWorkflowExecutor(WorkflowExecutor):
                     }
 
                     # Add explanation to prompt
-                    task_prompt = self._create_task_prompt(task, no_tool_context)
+                    skill_manager = getattr(getattr(self, "overlord", None), "skill_manager", None)
+                    skill_preludes = [
+                        await self._load_skill(
+                            ref.name, context.get("session_id", "default"), agent.agent_id
+                        )
+                        for ref in task.required_skills
+                        if skill_manager and ref.name in skill_manager.skills
+                    ]
+                    task_prompt = self._create_task_prompt(
+                        task, no_tool_context, skill_preludes=skill_preludes
+                    )
                     fallback_prompt = (
                         f"{task_prompt}\n\n"
                         "Note: External tools are unavailable"
