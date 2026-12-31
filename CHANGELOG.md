@@ -14,7 +14,7 @@ The runtime's own fallback models are now `gpt-5.4` and `gpt-5.4-mini` instead o
 
 ### Fixed: short answers from reasoning models came back empty
 
-Routing, credential and clarification checks ask the model for 20 to 300 tokens. Reasoning counts toward that limit, so GPT-5.5, GPT-6 and other reasoning models could use it all and return nothing. When that happens, the runtime now repeats the call once with 4096 more tokens, and gives that model the extra room from then on. Models that do not reason keep their exact limit.
+Routing, credential and clarification checks ask the model for 20 to 300 tokens. Reasoning counts toward that limit, so GPT-5.5, GPT-6 and other reasoning models could use it all and return nothing. When that happens, the runtime now repeats the call once with 4096 more tokens, and gives that model the extra room from then on. The tokens of both calls are counted. Models that do not reason keep their exact limit.
 
 ### Fixed: tool loops with Gemini and DeepSeek
 
@@ -29,7 +29,7 @@ The agent now keeps the data that these models need back with each tool call: Ge
 
 An agent kept the messages of its current turn on the agent itself, which all conversations share. State from one turn could still be there for the next turn, or change while another turn was running. Every message now gets its own copy, which starts from the agent's system message and is dropped at the end. Update multi-user deployments.
 
-Skills that a session activated stay active for that session's later messages. An agent that lacks the instructions of an active skill, for example because another agent activated it, now gets them.
+Skills that a session activated stay active for that session's later messages. An agent that lacks the instructions of an active skill, for example because another agent activated it, now gets them. Every workflow task that requires a skill gets its instructions, not only the first one in the session.
 
 ### Fixed: uploaded files were ignored
 

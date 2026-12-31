@@ -1656,6 +1656,16 @@ class WorkflowExecutor:
                 return model_ref
         return None
 
+    async def _load_skill(self, skill_name: str, session_id: str, agent_id: str) -> str:
+        """Activate a skill and return its instructions.
+
+        Every task starts without the messages of earlier tasks, so it needs the
+        instructions even if the skill is already active in the session.
+        """
+        skill_manager = self.overlord.skill_manager
+        skill_manager.deactivate(skill_name, session_id)
+        return await skill_manager.activate_async(skill_name, session_id, agent_id=agent_id)
+
     async def _execute_task_with_agent(
         self, task: SubTask, agent: Agent, context: Dict[str, Any]
     ) -> TaskResult:
@@ -1697,11 +1707,7 @@ class WorkflowExecutor:
                     continue
 
                 # Activation
-                content = await skill_manager.activate_async(
-                    ref.name, session_id, agent_id=agent.agent_id
-                )
-                if "already active" not in content.lower():
-                    skill_preludes.append(content)
+                skill_preludes.append(await self._load_skill(ref.name, session_id, agent.agent_id))
 
                 # Run form
                 if ref.script and rce_client:

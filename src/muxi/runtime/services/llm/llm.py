@@ -1013,7 +1013,7 @@ class LLM:
                 return copied
         return [*copied, {"role": "user", "content": files}]
 
-    async def _create_completion(self, params: Dict[str, Any]) -> Any:
+    async def _create_completion(self, params: Dict[str, Any], operation: str) -> Any:
         """Call the model, and make sure that reasoning leaves room for the answer.
 
         Several callers ask for 20 to 300 tokens because they need a short answer.
@@ -1049,6 +1049,8 @@ class LLM:
         content = message.get("content") if isinstance(message, dict) else message.content
         if model in _models_that_reason or not content:
             _models_that_reason.add(model)
+            # The caller records only the response it gets, but this one costs tokens too
+            self._record_model_completion(response, model=self.model_name, operation=operation)
             return await ChatCompletion.acreate(**roomy)
         return response
 
@@ -1851,7 +1853,7 @@ Provide a helpful, conversational response that directly addresses what the user
                         telemetry.record_llm_request(self._provider, self._model, cache_hit=True)
                     return cached_response
 
-            response = await self._create_completion(params)
+            response = await self._create_completion(params, "chat")
 
             # Record telemetry for LLM request
             from ...services.telemetry import get_telemetry
@@ -1926,7 +1928,7 @@ Provide a helpful, conversational response that directly addresses what the user
                 **kwargs,
             )
 
-            response = await self._create_completion(params)
+            response = await self._create_completion(params, "chat_with_tools")
 
             # Record telemetry for LLM request
             from ...services.telemetry import get_telemetry
