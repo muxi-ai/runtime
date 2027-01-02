@@ -11,7 +11,7 @@ llm:
     - text: "openai/gpt-4o-mini"
     - vision: "google/gemini-2.5-flash"
     - video: "google/gemini-2.5-flash"
-    - audio: "openai/whisper-1"
+    - audio: "openai/gpt-transcribe"
     - documents: "openai/gpt-4o"
       settings:
         max_size_mb: 20

@@ -45,6 +45,8 @@ import datetime
 import re
 import time
 import traceback
+from collections import OrderedDict
+from contextvars import ContextVar
 from typing import Any, Callable, Deque, Dict, List, Optional, Union, cast
 
 from ...datatypes.intent import IntentDetectionContext, IntentType
@@ -61,6 +63,43 @@ from ..background.cancellation import RequestCancelledException
 from ..credentials import AmbiguousCredentialError, MissingCredentialError
 
 
+class _Turn:
+    """What an agent knows while it answers one message.
+
+    One agent answers many users, often at the same time. Everything that belongs to a
+    single message lives here instead of on the agent, so that no user's conversation,
+    memories, or files reach the prompt of another.
+    """
+
+    def __init__(self, agent: "Agent", messages: List[Dict[str, Any]]):
+        self.agent = agent
+        self.values: Dict[str, Any] = {"_messages": messages}
+
+
+_current_turn: ContextVar[Optional[_Turn]] = ContextVar("muxi_agent_turn", default=None)
+
+
+class _PerTurn:
+    """Agent attribute that belongs to the current turn, or to the agent outside a turn."""
+
+    def __init__(self, default: Any = None):
+        self.default = default
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self.name = name
+
+    @staticmethod
+    def _values(agent: "Agent") -> Dict[str, Any]:
+        turn = _current_turn.get()
+        return turn.values if turn and turn.agent is agent else agent.__dict__
+
+    def __get__(self, agent: Optional["Agent"], owner: Optional[type] = None) -> Any:
+        return self if agent is None else self._values(agent).get(self.name, self.default)
+
+    def __set__(self, agent: "Agent", value: Any) -> None:
+        self._values(agent)[self.name] = value
+
+
 class Agent:
     """
     An agent that interacts with users and tools.
@@ -69,6 +108,14 @@ class Agent:
     using its overlord's memory systems for context retention and retrieval.
     It can process messages, invoke tools via MCP, and maintain conversation state.
     """
+
+    # Outside a turn, ``_messages`` holds the system message that every turn starts from.
+    _messages = _PerTurn()
+    _current_message_metadata = _PerTurn()
+    _current_session_id = _PerTurn("default")
+    _current_request_id = _PerTurn()
+    _current_user_message = _PerTurn()
+    _a2a_attempt_count = _PerTurn(0)
 
     def __init__(
         self,
@@ -159,7 +206,11 @@ class Agent:
         self._knowledge_initialized = False
 
         # Initialize the context with system message
-        self._messages: List[Dict[str, Any]] = []
+        self._messages = []
+
+        # Instructions of the skills that each session activated, for its later turns
+        self._session_skills: OrderedDict[str, str] = OrderedDict()
+        self._session_skills_max = 1_000
 
         # Initialize A2A history for loop detection and attempt limiting
         # Using collections.deque for efficient bounded history
@@ -1298,6 +1349,27 @@ class Agent:
         extracted = "\n".join(captured_lines).strip()
         return extracted or user_message
 
+    @staticmethod
+    def _tool_call_for_history(tool_call: Any) -> Dict[str, Any]:
+        """Convert a tool call from a response to its form in the message history."""
+        if isinstance(tool_call, dict):
+            function = tool_call["function"]
+            name, arguments = function["name"], function["arguments"]
+            call_id, extra = tool_call["id"], tool_call.get("extra_content")
+        else:
+            name, arguments = tool_call.function.name, tool_call.function.arguments
+            call_id, extra = tool_call.id, getattr(tool_call, "extra_content", None)
+
+        converted: Dict[str, Any] = {
+            "id": call_id,
+            "type": "function",
+            "function": {"name": name, "arguments": arguments},
+        }
+        if isinstance(extra, dict):
+            # Gemini 3 and later expect their thought signature back
+            converted["extra_content"] = extra
+        return converted
+
     async def _call_active_model(self, active_model: LLM, method: str, *args, **kwargs):
         """
         Invoke an LLM method on the active model with override degradation.
@@ -1330,6 +1402,22 @@ class Agent:
                 ),
             )
             return await getattr(self.model, method)(*args, **kwargs)
+
+    async def _activate_skill(self, activate: Any, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        """Activate a skill, and keep its instructions for the session's later turns."""
+        session_id = self._current_session_id
+        messages = self._messages
+        has_system = bool(messages) and messages[0].get("role") == "system"
+        length = len(messages[0]["content"]) if has_system else 0
+
+        result = await activate(self.agent_id, parameters, self.overlord, messages, session_id)
+
+        added = messages[0]["content"][length:] if has_system else ""
+        if added:
+            self._session_skills[session_id] = self._session_skills.pop(session_id, "") + added
+            if len(self._session_skills) > self._session_skills_max:
+                self._session_skills.popitem(last=False)
+        return result
 
     async def process_message(
         self,
@@ -1377,6 +1465,40 @@ class Agent:
             The agent's response as an MuxiResponse, possibly including tool call results
             or clarification requests in metadata.
         """
+        turn = _Turn(self, [dict(message) for message in self._system_messages()])
+        token = _current_turn.set(turn)
+        try:
+            return await self._process_message(
+                message,
+                user_id=user_id,
+                session_id=session_id,
+                request_id=request_id,
+                is_a2a_task=is_a2a_task,
+                clean_chat_context=clean_chat_context,
+                model_override=model_override,
+            )
+        finally:
+            _current_turn.reset(token)
+
+    def _system_messages(self) -> List[Dict[str, Any]]:
+        """Return the agent's own system message, without anything from an earlier turn."""
+        return [
+            message
+            for message in self.__dict__.get("_messages") or []
+            if message.get("role") == "system"
+        ][:1]
+
+    async def _process_message(
+        self,
+        message: Union[str, MuxiResponse],
+        user_id: Any = None,
+        session_id: Optional[str] = None,
+        request_id: Optional[str] = None,
+        is_a2a_task: bool = False,
+        clean_chat_context: Optional[Dict[str, Any]] = None,
+        model_override: Optional[LLM] = None,
+    ) -> MuxiResponse:
+        """Do the work of ``process_message``, inside its turn."""
         # Effective model for this call: hierarchical override (trigger/SOP/
         # skill/step, resolved upstream) or the agent's own model. All
         # response-generating LLM calls in this method go through
@@ -1457,10 +1579,6 @@ class Agent:
                 if self._messages and self._messages[0].get("role") == "system"
                 else self.system_message
             )
-            # Strip any previously injected date prefix so we don't
-            # accumulate them across turns.
-            if base_system.startswith("It is now ") and ".\n" in base_system:
-                base_system = base_system[base_system.index(".\n") + 2 :]
             self._messages = self._assemble_messages_from_clean_context(
                 clean_chat_context, base_system
             )
@@ -1474,11 +1592,8 @@ class Agent:
             now = _dt.now()
             tz_name = _dt.now().astimezone().tzname() or _time.tzname[0]
             now_str = f"{now.strftime('%A, %B %d, %Y %H:%M')} ({tz_name})"
-            base = self._messages[0]["content"]
-            # Strip any previously injected date prefix before prepending a fresh one
-            if base.startswith("It is now ") and ".\n" in base:
-                base = base[base.index(".\n") + 2 :]
-            self._messages[0]["content"] = f"It is now {now_str}.\n{base}"
+            self._messages[0]["content"] = f"It is now {now_str}.\n{self._messages[0]['content']}"
+            self._messages[0]["content"] += self._session_skills.get(self._current_session_id, "")
 
         # Lessons learned injection (Memory Revamp Phase 2): a dynamic block
         # appended AFTER the static persona/addendum so the cache-stable
@@ -1756,7 +1871,7 @@ class Agent:
                     and hasattr(self.overlord, "skill_manager")
                     and self.overlord.skill_manager
                 ):
-                    request_id = getattr(self, "_current_request_id", None)
+                    request_id = self._current_request_id
                     skill_tool = self.overlord.skill_manager.build_activate_skill_tool(
                         self.agent_id, request_id=request_id
                     )
@@ -3182,11 +3297,9 @@ class Agent:
                     if hasattr(message, "tool_calls") and message.tool_calls:
                         tool_calls = message.tool_calls
             elif isinstance(current_raw_response, dict) and "choices" in current_raw_response:
-                response_message = cast(
-                    Dict[str, Any], current_raw_response["choices"][0]["message"]
-                )
-                if "tool_calls" in response_message and response_message["tool_calls"]:
-                    tool_calls = response_message["tool_calls"]
+                message = cast(Dict[str, Any], current_raw_response["choices"][0]["message"])
+                if "tool_calls" in message and message["tool_calls"]:
+                    tool_calls = message["tool_calls"]
 
             # If no tool calls, break the loop
             if not tool_calls:
@@ -3389,31 +3502,20 @@ class Agent:
             # Add tool results to messages
             if tool_results:
                 # Add the assistant message with tool calls
-                self._messages.append(
-                    {
-                        "role": "assistant",
-                        "content": current_content or "",
-                        "tool_calls": [
-                            {
-                                "id": tc.id if hasattr(tc, "id") else tc["id"],
-                                "type": "function",
-                                "function": {
-                                    "name": (
-                                        tc.function.name
-                                        if hasattr(tc, "function")
-                                        else tc["function"]["name"]
-                                    ),
-                                    "arguments": (
-                                        tc.function.arguments
-                                        if hasattr(tc, "function")
-                                        else tc["function"]["arguments"]
-                                    ),
-                                },
-                            }
-                            for tc in tool_calls
-                        ],
-                    }
+                assistant_message: Dict[str, Any] = {
+                    "role": "assistant",
+                    "content": current_content or "",
+                    "tool_calls": [self._tool_call_for_history(tc) for tc in tool_calls],
+                }
+                # DeepSeek rejects the next request without its reasoning
+                reasoning = (
+                    message.get("reasoning_content")
+                    if isinstance(message, dict)
+                    else getattr(message, "reasoning_content", None)
                 )
+                if reasoning:
+                    assistant_message["reasoning_content"] = reasoning
+                self._messages.append(assistant_message)
 
                 # Add tool results
                 self._messages.extend(tool_results)
@@ -4363,13 +4465,7 @@ class Agent:
                 and hasattr(self.overlord, "skill_manager")
                 and self.overlord.skill_manager
             ):
-                return await handle_activate_skill(
-                    self.agent_id,
-                    parameters,
-                    self.overlord,
-                    self._messages,
-                    getattr(self, "_current_session_id", "default"),
-                )
+                return await self._activate_skill(handle_activate_skill, parameters)
 
             if (
                 tool_name == "run_skill"
@@ -4454,7 +4550,7 @@ class Agent:
                     parameters,
                     self.overlord,
                     user_id=user_id,
-                    session_id=getattr(self, "_current_session_id", None),
+                    session_id=self._current_session_id,
                 )
 
             if tool_name == "watch_job" and self.overlord:
@@ -4469,7 +4565,7 @@ class Agent:
                     parameters,
                     self.overlord,
                     user_id=user_id,
-                    session_id=getattr(self, "_current_session_id", None),
+                    session_id=self._current_session_id,
                 )
 
             if tool_name == "generate_file" and self.overlord:
@@ -4749,7 +4845,7 @@ class Agent:
             is_workflow_task = False
 
             # Check metadata if available (from process_message context)
-            if hasattr(self, "_current_message_metadata") and self._current_message_metadata:
+            if self._current_message_metadata:
                 is_workflow_task = (
                     self._current_message_metadata.get("is_workflow_task", False)
                     or self._current_message_metadata.get("task_type") == "workflow"
@@ -6068,6 +6164,39 @@ class Agent:
         )
         return repaired_plan
 
+    def _planning_background(self) -> str:
+        """
+        Describe the turn's earlier conversation and attached files to the planner.
+
+        The planner is a separate model call that otherwise sees the bare request. It then
+        plans steps to look up what the user said a moment ago, or a file that is attached.
+        """
+        messages = self._messages or []
+        background = ""
+
+        files_heading = "=== FILE PROCESSING RESULTS ==="
+        system_content = str(messages[0].get("content") or "") if messages else ""
+        if files_heading in system_content:
+            files = system_content.split(files_heading, 1)[1].strip()
+            background += f"\n\n{files_heading}\n{files[:4000]}"
+
+        earlier = [
+            f"{message['role'].capitalize()}: {self._content_to_text(message['content'])[:500]}"
+            for message in messages[:-1]
+            if message.get("role") in ("user", "assistant") and message.get("content")
+        ]
+        if earlier:
+            background += (
+                "\n\n## Earlier conversation (background):\n"
+                "Use it to understand the request above, for example who or what it refers to. "
+                "Do not plan steps to look it up. Never repeat work that the Assistant already "
+                "reported as done: for thanks, small talk, or a comment, return an empty plan. Only "
+                "if the request approves work that was proposed and not done yet (such as 'yes, go "
+                "ahead'), plan that work now. Copy the facts that another agent needs into its "
+                "delegation_prompt.\n" + "\n".join(earlier[-6:])
+            )
+        return background
+
     async def _plan_before_execution(
         self,
         user_message: str,
@@ -6139,6 +6268,8 @@ class Agent:
         except Exception:
             # Never let clock/timezone lookup break planning.
             pass
+
+        planning_prompt += self._planning_background()
 
         agent_system_message = getattr(self, "system_message", None)
         if isinstance(agent_system_message, str) and agent_system_message.strip():
@@ -7714,7 +7845,7 @@ class Agent:
 
         return skill_manager.get_active_execution_context(
             self.agent_id,
-            getattr(self, "_current_session_id", "default"),
+            self._current_session_id,
         )
 
     def _build_parameter_inference_context(

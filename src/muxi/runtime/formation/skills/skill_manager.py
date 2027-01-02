@@ -298,6 +298,10 @@ class SkillManager:
         """Check if a skill is already activated in a session."""
         return skill_name in self._activated.get(session_id, set())
 
+    def deactivate(self, skill_name: str, session_id: str) -> None:
+        """Forget that a skill is active in a session, so that it can be loaded again."""
+        self._activated.get(session_id, set()).discard(skill_name)
+
     def set_secrets_manager(self, secrets_manager) -> None:
         """Attach a SecretsManager instance for secret interpolation."""
         self._secrets_manager = secrets_manager

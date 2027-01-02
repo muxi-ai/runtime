@@ -749,6 +749,8 @@ class UnifiedClarificationSystem:
 
         # Build detailed MCP services description from formation config
         mcp_services_detail = []
+        ready_services = []
+        needs_user_credentials = getattr(self.overlord, "_mcp_servers_with_user_credentials", {})
         if hasattr(self.overlord, "formation_config") and self.overlord.formation_config:
             mcp_config = self.overlord.formation_config.get("mcp", {})
             servers_config = mcp_config.get("servers", [])
@@ -758,6 +760,8 @@ class UnifiedClarificationSystem:
                 server_id = server.get("id", "unknown")
                 description = server.get("description", server_id)
                 mcp_services_detail.append(f"- {server_id}: {description}")
+                if server_id not in needs_user_credentials:
+                    ready_services.append(server_id)
 
         # Fallback if no config available
         if not mcp_services_detail and mcp_servers:
@@ -846,6 +850,12 @@ class UnifiedClarificationSystem:
                 except Exception:
                     # Silently continue if credential check fails
                     pass
+
+        # Say which services need nothing from the user. Without this the model only
+        # sees "No credentials configured" and may ask for credentials that do not exist.
+        for server_id in ready_services:
+            if server_id.replace("-mcp", "") not in formation_auth_services:
+                credential_info.append(f"{server_id}: ready (needs no credentials from the user)")
 
         available_credentials = (
             "\n".join(credential_info) if credential_info else "No credentials configured"

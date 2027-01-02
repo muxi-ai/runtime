@@ -2123,6 +2123,18 @@ wheels = [
 ]
 
 [[package]]
+name = "httplib2"
+version = "0.32.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyparsing" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/93/da/affa4b2adc11468c7d88d9b4258cac432479046edcf212284b55d4528593/httplib2-0.32.1.tar.gz", hash = "sha256:37900eb8a74576bd99fc39ae1dc8409f95f965d45b56cbcb2194bb55f58a90e1", size = 255012, upload-time = "2026-10-28T10:22:02.139Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9c/47/1d02221cde942fdd7a4ce4a940682e0b054534215ab02ffdee4955e4d66c/httplib2-0.32.1-py3-none-any.whl", hash = "sha256:82e7a6ab08fcb27879864ddf63dbb529fb032ca336c331cb1597d6dd8b47c92e", size = 92277, upload-time = "2026-10-28T10:21:57.1Z" },
+]
+
+[[package]]
 name = "httpx"
 version = "0.28.1"
 source = { registry = "https://pypi.org/simple" }
@@ -3459,9 +3471,9 @@ requires-dist = [
     { name = "networkx", specifier = ">=3.4" },
     { name = "nltk", specifier = ">=3.9.4,<3.11" },
     { name = "numpy", specifier = ">=2.2.6" },
-    { name = "onellm", extras = ["cache"], specifier = ">=0.20260514.0" },
-    { name = "onellm", extras = ["cache", "local-pytorch"], marker = "extra == 'pytorch'", specifier = ">=0.20260514.0" },
-    { name = "onellm", extras = ["local-cuda"], marker = "extra == 'cuda'", specifier = ">=0.20260514.0" },
+    { name = "onellm", extras = ["cache"], specifier = ">=0.20261230.0" },
+    { name = "onellm", extras = ["cache", "local-pytorch"], marker = "extra == 'pytorch'", specifier = ">=0.20261230.0" },
+    { name = "onellm", extras = ["local-cuda"], marker = "extra == 'cuda'", specifier = ">=0.20261230.0" },
     { name = "openai", specifier = ">=2.41.1" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pandas", specifier = ">=2.3.3" },
@@ -3875,10 +3887,13 @@ wheels = [
 
 [[package]]
 name = "onellm"
-version = "0.20260514.0"
+version = "0.20261230.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "cryptography" },
     { name = "filelock" },
+    { name = "h2" },
+    { name = "httplib2" },
     { name = "httpx", extra = ["http2"] },
     { name = "huggingface-hub" },
     { name = "openai" },
@@ -3886,12 +3901,14 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "requests" },
+    { name = "setuptools" },
     { name = "tiktoken" },
     { name = "urllib3" },
+    { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/07/3e/74219449cb0ce0ea92da9404f273d6a22912dc8b9ba22e944e783e8ed3e5/onellm-0.20260514.0.tar.gz", hash = "sha256:e6c1cdf23d04bda694bb9e566a5a2eb524783d6a760c7df82afebd8760244a24", size = 188369, upload-time = "2026-05-14T20:49:11.328Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/45/24/37f634278d51b3fe970aae439a3c0f7d362800f808f6d076b2a7818d4c4c/onellm-0.20261230.0.tar.gz", hash = "sha256:d7a522d8c2da867f17b1f238c90adc178e7f90dfccdcc269ea2f3a2851b39713", size = 223257, upload-time = "2026-12-30T19:36:39.45Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/85/af/ebe4fff37bb6d608d7009938185ade28f1c5baa0d4bcefa71bf673a7f26c/onellm-0.20260514.0-py3-none-any.whl", hash = "sha256:ebbbd2743d5073900f7a6a2bf84f2674598f2cb43e41bbd0b89b348058754f10", size = 223432, upload-time = "2026-05-14T20:49:09.135Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/0d/3aea19c79dfecc8e2011b267469321427fafb459a1b7801307d78a3a542a/onellm-0.20261230.0-py3-none-any.whl", hash = "sha256:cc9c751c0c66d9a94f5202043fa60014e21122d43b635963fef8e1c8ed19c435", size = 262075, upload-time = "2026-12-30T19:36:38.096Z" },
 ]
 
 [package.optional-dependencies]

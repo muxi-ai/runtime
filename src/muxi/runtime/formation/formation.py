@@ -1885,7 +1885,7 @@ class Formation:
                     "example": {
                         "llm": {
                             "api_keys": {"openai": "your-api-key"},
-                            "models": [{"name": "gpt-4"}],
+                            "models": [{"text": "openai/gpt-5.4"}],
                         }
                     },
                 },
@@ -1907,8 +1907,8 @@ class Formation:
                                 "anthropic": "sk-ant-your-anthropic-key",
                             },
                             "models": [
-                                {"name": "gpt-4", "provider": "openai"},
-                                {"name": "claude-3-sonnet", "provider": "anthropic"},
+                                {"text": "openai/gpt-5.4"},
+                                {"vision": "anthropic/claude-sonnet-4-6"},
                             ],
                         }
                     },

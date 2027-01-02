@@ -1,3 +1,4 @@
+import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -16,6 +17,44 @@ from ...datatypes.workflow import (
 )
 from ...services import observability
 from ...services.llm import LLM
+
+# The plan that decomposition_prompt.md asks for. OpenAI enforces it; other providers
+# follow the prompt, and ``_parse_llm_decomposition`` still reads free-text plans.
+DECOMPOSITION_JSON_SCHEMA = {
+    "name": "workflow_plan",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "properties": {
+            "analysis": {"type": "string"},
+            "tasks": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "task_id": {"type": "string"},
+                        "description": {"type": "string"},
+                        "required_capabilities": {"type": "array", "items": {"type": "string"}},
+                        "dependencies": {"type": "array", "items": {"type": "string"}},
+                        "estimated_complexity": {"type": "number"},
+                        "assigned_agent": {"type": ["string", "null"]},
+                    },
+                    "required": [
+                        "task_id",
+                        "description",
+                        "required_capabilities",
+                        "dependencies",
+                        "estimated_complexity",
+                        "assigned_agent",
+                    ],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        "required": ["analysis", "tasks"],
+        "additionalProperties": False,
+    },
+}
 
 
 class TaskDecomposer:
@@ -279,7 +318,13 @@ class TaskDecomposer:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
             ]
-            response_obj = await self.llm.chat(messages, max_tokens=2000)
+            options: Dict[str, Any] = {"max_tokens": 4000}
+            if getattr(self.llm, "_provider", None) == "openai":
+                options["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": DECOMPOSITION_JSON_SCHEMA,
+                }
+            response_obj = await self.llm.chat(messages, **options)
 
             # Check cancellation after LLM call
             from ..background.cancellation import check_cancellation_from_context
@@ -313,7 +358,7 @@ class TaskDecomposer:
                 stage="decomposition_complete",
                 task_count=len(workflow.tasks),
                 workflow_id=workflow.id if workflow else None,
-                decomposition_details=response,
+                decomposition_details=self._workflow_to_text(workflow),
                 is_llm_response=True,
             )
 
@@ -721,78 +766,25 @@ Analysis Results:
             Parsed Workflow object
         """
         try:
-            tasks = {}
+            planned = self._tasks_from_json(response)
+            if planned is None:
+                planned = self._tasks_from_text(response)
 
-            # Extract tasks section - handle markdown formatting
-            # LLM may use "## TASKS", "### TASKS:", "**TASKS:**", or "TASKS:" formats
-            tasks_section = re.search(
-                r"#{2,3}\s*TASKS:?(.*?)(?=#{2,3}\s*EXECUTION_STRATEGY|$)",
-                response,
-                re.DOTALL | re.IGNORECASE,
-            )
-            if not tasks_section:
-                tasks_section = re.search(
-                    r"\*\*TASKS:?\*\*(.*?)(?=\*\*EXECUTION_STRATEGY:?\*\*|$)",
-                    response,
-                    re.DOTALL | re.IGNORECASE,
-                )
-            if not tasks_section:
-                # Fallback to plain text format
-                tasks_section = re.search(
-                    r"TASKS:?(.*?)(?=EXECUTION_STRATEGY:?|$)", response, re.DOTALL | re.IGNORECASE
-                )
-            if not tasks_section:
-                # Fallback if structure is different
-                print("⚠️  WARNING: Could not find TASKS section in LLM response")
-                print(f"Response preview: {response[:500]}...")
-                return self._heuristic_decompose_request(workflow_id, request)
-
-            tasks_text = tasks_section.group(1)
-
-            # Parse individual tasks - handle markdown formatting and numbered lists
-            # Try different patterns to split tasks
-            task_blocks = re.split(r"\d+\.\s*\*\*Task_ID\*\*:\s*", tasks_text)
-            if len(task_blocks) == 1:
-                task_blocks = re.split(r"-\s*\*\*Task_ID\*\*:\s*", tasks_text)
-            if len(task_blocks) == 1:
-                task_blocks = re.split(r"\*\*Task_ID:\*\*", tasks_text)
-            if len(task_blocks) == 1:
-                # Split on markdown headers like "### Task_1" or "### Task_1:"
-                task_blocks = re.split(r"###\s*Task_\d+:?\s*\n", tasks_text)
-            if len(task_blocks) == 1:
-                # Fallback to plain text format
-                task_blocks = re.split(r"Task_ID:\s*", tasks_text)
-            task_blocks = task_blocks[1:]  # Skip empty first element
-
-            for block in task_blocks:
-                try:
-                    task = self._parse_task_block(block.strip())
-                    if task:
-                        if task.id in tasks:
-                            # Duplicate task IDs indicate malformed LLM output; keep first occurrence.
-                            observability.observe(
-                                event_type=observability.ConversationEvents.WORKFLOW_DECOMPOSITION_FAILED,
-                                level=observability.EventLevel.WARNING,
-                                data={
-                                    "task_id": task.id,
-                                    "operation": "parse_task_block",
-                                },
-                                description=f"Duplicate task ID '{task.id}' in LLM output; keeping first",
-                            )
-                        else:
-                            tasks[task.id] = task
-                except Exception as e:
+            tasks: Dict[str, SubTask] = {}
+            for task in planned:
+                if task.id in tasks:
+                    # Duplicate task IDs indicate malformed LLM output; keep first occurrence.
                     observability.observe(
                         event_type=observability.ConversationEvents.WORKFLOW_DECOMPOSITION_FAILED,
                         level=observability.EventLevel.WARNING,
                         data={
-                            "error_type": type(e).__name__,
-                            "error": str(e),
+                            "task_id": task.id,
                             "operation": "parse_task_block",
                         },
-                        description="Failed to parse individual task block, skipping",
+                        description=f"Duplicate task ID '{task.id}' in LLM output; keeping first",
                     )
-                    continue
+                else:
+                    tasks[task.id] = task
 
             if not tasks:
                 return self._heuristic_decompose_request(workflow_id, request)
@@ -837,6 +829,102 @@ Analysis Results:
                 description="LLM decomposition failed, using heuristic fallback",
             )
             return self._heuristic_decompose_request(workflow_id, request)
+
+    def _tasks_from_json(self, response: str) -> Optional[List[SubTask]]:
+        """
+        Read the tasks of a JSON plan.
+
+        Returns:
+            The tasks, or None if the response holds no JSON plan
+        """
+        start, end = response.find("{"), response.rfind("}")
+        if start < 0 or end < start:
+            return None
+        try:
+            plan = json.loads(response[start : end + 1])
+        except ValueError:
+            return None
+        if not isinstance(plan, dict) or not isinstance(plan.get("tasks"), list):
+            return None
+
+        def strings(value: Any) -> List[str]:
+            items = value if isinstance(value, list) else [value]
+            return [str(item).strip() for item in items if item and str(item).strip()]
+
+        tasks = []
+        for item in plan["tasks"]:
+            if not isinstance(item, dict):
+                continue
+            try:
+                complexity = min(10.0, max(1.0, float(item.get("estimated_complexity"))))
+            except (ValueError, TypeError):
+                complexity = 5.0
+            agent = strings(item.get("assigned_agent"))
+            tasks.append(
+                SubTask(
+                    id=str(item.get("task_id") or generate_task_id()).strip(),
+                    description=str(item.get("description") or "Task description"),
+                    required_capabilities=strings(item.get("required_capabilities")) or ["general"],
+                    dependencies=[
+                        dependency
+                        for dependency in strings(item.get("dependencies"))
+                        if dependency.lower() != "none"
+                    ],
+                    estimated_complexity=complexity,
+                    assigned_agent_id=agent[0] if agent and agent[0].lower() != "none" else None,
+                    status=TaskStatus.PENDING,
+                )
+            )
+        return tasks
+
+    def _tasks_from_text(self, response: str) -> List[SubTask]:
+        """Read the tasks of a free-text plan, in the formats that models use."""
+        # Extract tasks section - handle markdown formatting
+        # LLM may use "## TASKS", "### TASKS:", "**TASKS:**", or "TASKS:" formats
+        tasks_section = re.search(
+            r"#{2,3}\s*TASKS:?(.*?)(?=#{2,3}\s*EXECUTION_STRATEGY|$)",
+            response,
+            re.DOTALL | re.IGNORECASE,
+        )
+        if not tasks_section:
+            tasks_section = re.search(
+                r"\*\*TASKS:?\*\*(.*?)(?=\*\*EXECUTION_STRATEGY:?\*\*|$)",
+                response,
+                re.DOTALL | re.IGNORECASE,
+            )
+        if not tasks_section:
+            # Fallback to plain text format
+            tasks_section = re.search(
+                r"TASKS:?(.*?)(?=EXECUTION_STRATEGY:?|$)", response, re.DOTALL | re.IGNORECASE
+            )
+        if not tasks_section:
+            # Fallback if structure is different
+            print("⚠️  WARNING: Could not find TASKS section in LLM response")
+            print(f"Response preview: {response[:500]}...")
+            return []
+
+        tasks_text = tasks_section.group(1)
+
+        # Parse individual tasks - handle markdown formatting and numbered lists
+        # Try different patterns to split tasks
+        task_blocks = re.split(r"\d+\.\s*\*\*Task_ID\*\*:\s*", tasks_text)
+        if len(task_blocks) == 1:
+            task_blocks = re.split(r"-\s*\*\*Task_ID\*\*:\s*", tasks_text)
+        if len(task_blocks) == 1:
+            task_blocks = re.split(r"\*\*Task_ID:\*\*", tasks_text)
+        if len(task_blocks) == 1:
+            # Split on markdown headers like "### Task_1" or "### Task_1:"
+            task_blocks = re.split(r"###\s*Task_\d+:?\s*\n", tasks_text)
+        if len(task_blocks) == 1:
+            # Fallback to plain text format
+            task_blocks = re.split(r"Task_ID:\s*", tasks_text)
+        task_blocks = task_blocks[1:]  # Skip empty first element
+
+        return [
+            task
+            for task in (self._parse_task_block(block.strip()) for block in task_blocks)
+            if task
+        ]
 
     def _parse_task_block(self, block: str) -> Optional[SubTask]:
         """
@@ -889,7 +977,7 @@ Analysis Results:
             capabilities_text = task_data.get("required_capabilities", "general")
             if capabilities_text.startswith("[") and capabilities_text.endswith("]"):
                 capabilities_text = capabilities_text[1:-1]
-            required_capabilities = [cap.strip() for cap in capabilities_text.split(",")]
+            required_capabilities = [cap.strip(" \"'`") for cap in capabilities_text.split(",")]
 
             # Parse dependencies
             dependencies_text = task_data.get("dependencies", "none")
@@ -897,7 +985,9 @@ Analysis Results:
             if dependencies_text.lower() != "none":
                 if dependencies_text.startswith("[") and dependencies_text.endswith("]"):
                     dependencies_text = dependencies_text[1:-1]
-                dependencies = [dep.strip() for dep in dependencies_text.split(",") if dep.strip()]
+                dependencies = [
+                    dep.strip(" \"'`") for dep in dependencies_text.split(",") if dep.strip(" \"'`")
+                ]
 
             # Parse complexity
             complexity = 5.0

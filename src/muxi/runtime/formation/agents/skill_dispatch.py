@@ -38,6 +38,12 @@ async def handle_activate_skill(
     skill_name = parameters.get("skill_name", "")
     manager = overlord.skill_manager
 
+    # Active for the session does not mean that this agent has the instructions:
+    # another agent may have activated the skill, or they were evicted.
+    if messages and messages[0]["role"] == "system":
+        if f'<skill_content name="{skill_name}">' not in messages[0]["content"]:
+            manager.deactivate(skill_name, session_id)
+
     if manager.is_activated(skill_name, session_id):
         await manager.activate_execution_context(skill_name, agent_id, session_id)
         observability.observe(

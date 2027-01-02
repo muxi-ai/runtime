@@ -38,7 +38,7 @@
 #
 #   # Creating an LLM instance with resilience settings
 #   model = LLM(
-#       model="openai/gpt-4o",
+#       model="openai/gpt-5.4",
 #       api_key="sk-...",
 #       timeout=30,
 #       max_retries=3,
@@ -73,7 +73,7 @@ import time
 import warnings
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Set, Union
 
 # File processing imports
 # Required runtime dependencies
@@ -97,6 +97,27 @@ from ..multimodal import (
     MultiModalFusionEngine,
     ProcessingMode,
 )
+
+# OpenAI shuts these down on 2027-02-26. The runtime only uses the transcribed text,
+# which the replacement also returns, so formations that name them keep working.
+_RETIRED_TRANSCRIPTION_MODELS = {
+    "openai/whisper-1",
+    "openai/gpt-4o-transcribe",
+    "openai/gpt-4o-transcribe-diarize",
+    "openai/gpt-4o-mini-transcribe",
+    "openai/gpt-4o-mini-transcribe-2025-03-20",
+    "openai/gpt-4o-mini-transcribe-2025-12-15",
+}
+
+# Reasoning counts toward max_tokens, so a small limit can leave no room for the
+# answer. Models that did reason get this much on top of the caller's limit.
+_REASONING_TOKEN_ROOM = 4096
+_models_that_reason: Set[str] = set()
+
+
+def resolve_transcription_model(model: str) -> str:
+    """Replace a transcription model that OpenAI is retiring; return others unchanged."""
+    return "openai/gpt-transcribe" if model in _RETIRED_TRANSCRIPTION_MODELS else model
 
 
 class OneLLMCacheWarningFilter(logging.Filter):
@@ -745,7 +766,7 @@ class LLM:
 
     def __init__(
         self,
-        model: str = "openai/gpt-4o",
+        model: str = "openai/gpt-5.4",
         api_key: Optional[str] = None,
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
@@ -765,7 +786,7 @@ class LLM:
         Initialize a model using OneLLM with enhanced resilience patterns.
 
         Args:
-            model: The model to use in "provider/model-name" format (e.g., "openai/gpt-4o").
+            model: The model to use in "provider/model-name" format (e.g., "openai/gpt-5.4").
             api_key: API key for the provider. If provided, it will be set in OneLLM.
             temperature: The temperature parameter for generation.
             max_tokens: Maximum tokens to generate in responses.
@@ -977,6 +998,68 @@ class LLM:
 
         return processed_files
 
+    @staticmethod
+    def _attach_files(
+        messages: List[Dict[str, Any]], files: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        """Copy ``messages``, adding ``files`` to the last user message."""
+        copied = list(messages)
+        for index in range(len(copied) - 1, -1, -1):
+            if copied[index].get("role") == "user":
+                content = copied[index].get("content") or []
+                if isinstance(content, str):
+                    content = [{"type": "text", "text": content}]
+                copied[index] = {**copied[index], "content": [*content, *files]}
+                return copied
+        return [*copied, {"role": "user", "content": files}]
+
+    async def _create_completion(self, params: Dict[str, Any], operation: str) -> Any:
+        """Call the model, and make sure that reasoning leaves room for the answer.
+
+        Several callers ask for 20 to 300 tokens because they need a short answer.
+        A reasoning model can spend all of that before it writes anything. There is
+        no reliable list of such models, so this looks at the response: when the
+        limit was reached and reasoning is the likely cause, the call is repeated
+        once with more room, and later calls to the model start with it.
+        """
+        model = params["model"]
+        limit = params.get("max_tokens")
+        if limit is None:
+            return await ChatCompletion.acreate(**params)
+
+        roomy = {**params, "max_tokens": limit + _REASONING_TOKEN_ROOM}
+        if model in _models_that_reason:
+            return await ChatCompletion.acreate(**roomy)
+
+        try:
+            response = await ChatCompletion.acreate(**params)
+        except InvalidRequestError as exc:
+            # Some OpenAI models answer a limit that is too small with an error
+            if "output limit was reached" not in str(exc):
+                raise
+            _models_that_reason.add(model)
+            return await ChatCompletion.acreate(**roomy)
+        if self._used_reasoning(response):
+            _models_that_reason.add(model)
+        choice = response.choices[0] if getattr(response, "choices", None) else None
+        if choice is None or getattr(choice, "finish_reason", None) != "length":
+            return response
+
+        message = choice.message
+        content = message.get("content") if isinstance(message, dict) else message.content
+        if model in _models_that_reason or not content:
+            _models_that_reason.add(model)
+            # The caller records only the response it gets, but this one costs tokens too
+            self._record_model_completion(response, model=self.model_name, operation=operation)
+            return await ChatCompletion.acreate(**roomy)
+        return response
+
+    @staticmethod
+    def _used_reasoning(response: Any) -> bool:
+        usage = getattr(response, "usage", None)
+        details = usage.get("completion_tokens_details") if isinstance(usage, dict) else None
+        return bool(details and details.get("reasoning_tokens"))
+
     async def _prepare_chat_request(
         self,
         messages: List[Dict[str, str]],
@@ -997,12 +1080,12 @@ class LLM:
         params = {
             "model": self.model_name,  # Use full model name with provider prefix
             "messages": messages,
-            "temperature": temperature or kwargs.get("temperature") or self.temperature,
+            "temperature": self.temperature if temperature is None else temperature,
         }
 
-        # Add files to parameters if processed
+        # Files are content parts of the last user message
         if processed_files:
-            params["files"] = processed_files
+            params["messages"] = self._attach_files(messages, processed_files)
 
         # Add optional parameters if provided
         if max_tokens is not None:
@@ -1446,7 +1529,7 @@ class LLM:
                     "has_files": files is not None and len(files) > 0,
                     "file_count": len(files) if files else 0,
                     "fusion_mode": fusion_mode,
-                    "temperature": temperature or self.temperature,
+                    "temperature": self.temperature if temperature is None else temperature,
                     "max_tokens": max_tokens or self.max_tokens,
                     "metadata": metadata,
                 },
@@ -1630,6 +1713,8 @@ class LLM:
             **kwargs,
         )
         params["stream"] = True
+        if params.get("max_tokens") is not None and params["model"] in _models_that_reason:
+            params["max_tokens"] += _REASONING_TOKEN_ROOM
 
         response = await ChatCompletion.acreate(**params)
 
@@ -1768,8 +1853,7 @@ Provide a helpful, conversational response that directly addresses what the user
                         telemetry.record_llm_request(self._provider, self._model, cache_hit=True)
                     return cached_response
 
-            # Call OneLLM ChatCompletion using async method
-            response = await ChatCompletion.acreate(**params)
+            response = await self._create_completion(params, "chat")
 
             # Record telemetry for LLM request
             from ...services.telemetry import get_telemetry
@@ -1844,8 +1928,7 @@ Provide a helpful, conversational response that directly addresses what the user
                 **kwargs,
             )
 
-            # Call OneLLM ChatCompletion using async method
-            response = await ChatCompletion.acreate(**params)
+            response = await self._create_completion(params, "chat_with_tools")
 
             # Record telemetry for LLM request
             from ...services.telemetry import get_telemetry
@@ -1945,7 +2028,7 @@ Provide a helpful, conversational response that directly addresses what the user
 
         Args:
             audio_file: The audio file to transcribe (path or bytes).
-            model: The transcription model to use (default: uses provider default).
+            model: The transcription model to use (default: this instance's model).
             **kwargs: Additional parameters like language, prompt, response_format.
 
         Returns:
@@ -1967,14 +2050,7 @@ Provide a helpful, conversational response that directly addresses what the user
                         retryable=False,
                     )
 
-            # Use the transcription model from init or default to whisper-1
-            transcription_model = model or self.model_name
-
-            # For transcription models, we might need to adjust the model name
-            # e.g., "openai/gpt-4" -> "openai/whisper-1"
-            if "/" in transcription_model and not transcription_model.endswith("whisper-1"):
-                provider = transcription_model.split("/")[0]
-                transcription_model = f"{provider}/whisper-1"
+            transcription_model = resolve_transcription_model(model or self.model_name)
 
             # Prepare parameters
             params = {

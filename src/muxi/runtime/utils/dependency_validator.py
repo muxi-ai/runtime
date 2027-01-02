@@ -339,7 +339,7 @@ class DependencyValidator:
             if not models:
                 errors.append(
                     "❌ LLM service requires at least one model in 'llm.models'. "
-                    "Add: llm.models: [{name: 'gpt-4', provider: 'openai'}]"
+                    "Add: llm.models: [{text: 'openai/gpt-5.4'}]"
                 )
 
         # Check memory configuration dependencies

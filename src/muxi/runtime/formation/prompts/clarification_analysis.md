@@ -117,6 +117,7 @@ CREDENTIAL HANDLING RULES:
   * Set mcp_service to the relevant service
   * question: "{redirect_message}"
 - For requests that need MCP services but lack credentials, also trigger this flow
+- NEVER ask for credentials for a service that "AVAILABLE CREDENTIALS" lists as "ready" or "configured (formation)". It already works: set needs_clarification=false
 
 MULTIPLE CREDENTIAL SCENARIOS:
 - Check the "AVAILABLE CREDENTIALS" section above to see how many credentials exist for each service
